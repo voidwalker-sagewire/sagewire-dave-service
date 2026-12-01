@@ -55,6 +55,11 @@ def build_case_context(question, history):
     text = "\n".join(o["text"] for o in observations)
     def has(pattern):
         return bool(re.search(pattern, text, re.I))
+    temperatures = []
+    for observation in observations:
+        for match in re.finditer(r"\btemp(?:erature)?\s+(?:(?:of|is|at)\s+)?(\d{2,3}(?:\.\d+)?)\s*(?:°\s*)?([FC])?\b", observation["text"], re.I):
+            temperatures.append({"value": float(match[1]), "unit": match[2].upper() if match[2] else "not_stated",
+                                 "user_id": observation["id"], "quote": match[0].strip()})
     kinds = set(re.findall(r"\b(bull|cow|calf|steer|heifer)\b", text, re.I))
     tags = set(re.findall(r"\b(?:bull|cow|calf|steer|heifer|tag)\s+#?(\d{2,}(?::\d+)?)(?!\d)(?!\s*(?:lb|pounds|kg)\b)", text, re.I))
     multiple = (len({kind.lower() for kind in kinds}) > 1 or len(tags) > 1
@@ -78,6 +83,7 @@ def build_case_context(question, history):
                 emergency["evidence"].append({"user_id": observation["id"], "quote": clause.strip(), "reports": updates})
     return {
         "observations": observations,
+        "temperature_reports": temperatures,
         "reported_emergency": emergency,
         "swelling_trend_evidence": swelling_trend(observations),
         # Topic markers select references; they are NOT asserted symptoms.
@@ -88,6 +94,7 @@ def build_case_context(question, history):
             "diarrhea": has(r"\bdiarrh\w*|\bloose (?:stool|manure)"),
             "low_energy_or_thin": has(r"\b(?:skinny|thin|emaciat\w*|lethargic|low energy)|\bdoesn't have a lot of energy\b"),
             "temperature": has(r"\b(?:temperature|temp|fever)\b"),
+            "pinkeye": has(r"\bpink\s*eye\b|\bkeratoconjunctivitis\b"),
             "bloat": has(r"\bbloat\w*"),
             "down_description": has(r"\blaid out on the ground\b|\b(?:cannot|can't|unable to)\s+(?:get up|rise)|\b(?:bull|cow|calf|steer|animal|he|she)\s+(?:is|was|remains)\s+down\b"),
             "injection": has(r"\b(?:inject\w*|intramuscular|subcutaneous|needle|shot|dart|la\s*[- ]?200)\b"),
@@ -107,6 +114,11 @@ def case_context_instructions(context):
         "A normal temperature supplies no diagnosis or all-clear. Reported grain quantity supplies no evidence "
         "of a sudden increase or a safe replacement ration. An unclear tool name supplies no second animal. "
         "Earlier assistant claims are not evidence, even when repeated in conversation. "
+        "Temperature readings retain their stated units; if units were omitted, keep the interpretation conditional. "
+        "Do not label a reading inside the supplied normal cattle range as a mild fever. "
+        "Do not reject systemic antibiotic treatment of pinkeye as a class: the supplied exact labels include "
+        "eligible cattle uses. Drug selection, labeled route and dart-device suitability are separate questions. "
+        "Do not turn a subcutaneous route into a blanket ban on every dart device. "
         "Ask one or two missing questions after giving any supported useful guidance; do not scold or "
         "restart a checklist of already answered facts. If a name or observation is ambiguous, say exactly "
         "what needs clarification. Do not rewrite uncertainty into a confident claim."
@@ -151,6 +163,31 @@ def response_issues(answer, context, *, cited_sources=None):
             issues.append("unsupported_grain_or_deworming_reassurance")
         if re.search(r"\b(?:back off|reduce|cut)\b.{0,35}\bgrain\b.{0,30}\b(?:to|maybe)\s+\d", text, re.I):
             issues.append("unverified_ration_prescription")
+        if re.search(r"\b(?:drop|cut|reduce) the grain back (?:hard|significantly)|\bmove (?:him|her|them) to forage[ -](?:based feeding|only)\b", assertions, re.I):
+            issues.append("unverified_ration_prescription")
+    user_text = "\n".join(o["text"] for o in context["observations"])
+    if not context.get("temperature_reports") and re.search(r"\b(?:have not taken|haven't taken|don't know)\b.{0,50}\btemp(?:erature)?\b", user_text, re.I):
+        if re.search(r"\bno fever yet\b", assertions, re.I):
+            issues.append("unknown_temperature_became_no_fever")
+    readings = context.get("temperature_reports", [])
+    if readings and not context["reported_emergency"]["multiple_subjects_possible"]:
+        reading = readings[-1]
+        # The overlap of the reviewed beef/dairy adult reference ranges.
+        # This is a consistency check, never an all-clear or a severity gate.
+        normal_f = reading["unit"] in ("F", "not_stated") and 100.4 <= reading["value"] <= 102.4
+        if normal_f and re.search(r"\bis (?:a )?(?:mild|slight) (?:elevation|fever)|\ba mild fever\s*\+", assertions, re.I):
+            issues.append("normal_temperature_called_fever")
+    if topics.get("pinkeye"):
+        if re.search(r"\bsystemic (?:injectable )?antibiotics\b[^\n]{0,100}\b(?:don't|do not|won't|will not|cannot|can't)\b[^\n]{0,75}\b(?:treat|cure|concentrate|reach)\b", assertions, re.I):
+            issues.append("blanket_systemic_pinkeye_myth")
+        if re.search(r"\ba systemic dart dose won't treat pinkeye|\bpinkeye\b.{0,60}\bneeds (?:topical|direct antibiotic contact)\b", assertions, re.I):
+            issues.append("blanket_systemic_pinkeye_myth")
+        if re.search(r"\bnot IM, not for dart delivery\b|\bnot injected into muscle or by dart\b|\bnot IM, not for dart\b", text, re.I):
+            issues.append("route_confused_with_delivery_device")
+    if "peroxide" in text.lower() and re.search(r"\b(?:topical routine|peroxide flush)\b.{0,90}\b(?:that's reasonable|is reasonable)\b", text, re.I | re.S):
+        issues.append("unverified_topical_mixture_approval")
+    if re.search(r"(?:^|,\s*)remove (?:any )?(?:visible )?(?:debris or )?dead tissue\b", assertions, re.I | re.M):
+        issues.append("unsupervised_wound_debridement")
     if re.search(r"\bgrain (?:alone doesn't cause|bloat is rare)\b", text, re.I):
         issues.append("grain_bloat_minimized")
     if topics["injection"]:

@@ -13,14 +13,14 @@ class FieldGuidanceTests(unittest.TestCase):
     def test_neck_sites_and_dose_splitting_do_not_approve_total_dose(self):
         reply, references = self.reply("Can I use both sides of the neck or the shoulder?")
         self.assertIn("both sides of the neck", reply["answer"])
-        self.assertIn("10 mL per site", reply["answer"])
+        self.assertRegex(reply["answer"], r"10 mL per[ -]site")
         self.assertIn("total dose can be divided", reply["answer"])
         self.assertIn("haven't verified the total dose", reply["answer"])
         self.assertEqual(references[0][1]["source"], BQA)
 
     def test_proposed_large_sites_get_limit_without_new_dose_arithmetic(self):
         reply, _ = self.reply("Would 18 on each side of the neck and the rest in the shoulder work?")
-        self.assertIn("10 mL per site", reply["answer"])
+        self.assertRegex(reply["answer"], r"10 mL per[ -]site")
         self.assertNotIn("36 mL", reply["answer"])
         self.assertNotIn("give 18", reply["answer"].lower())
 
@@ -49,6 +49,20 @@ class FieldGuidanceTests(unittest.TestCase):
         _, references = self.reply("Where on the neck?", previous="I have an LA200 bottle.")
         summary = next(doc for doc, meta in references if meta["source"] == LA200)
         self.assertIn("not proof", summary)
+
+    def test_universal_cc_question_is_answered_as_dose_not_needle_question(self):
+        reply, _ = self.reply("So is a 12 cc intramuscular dose right for every animal?")
+        self.assertTrue(reply["answer"].startswith("No"))
+        self.assertIn("not a universal treatment dose", reply["answer"])
+        self.assertNotIn("3/4-inch", reply["answer"])
+
+    def test_neck_followups_answer_the_specific_site_and_volume_question(self):
+        initial, _ = self.reply("Can I use both sides of the neck?")
+        shoulder, _ = self.reply("Did you mean the front shoulder?")
+        volume, _ = self.reply("Should I put 22/22 in the neck and the rest in the shoulder?")
+        self.assertEqual(len({r["answer"] for r in (initial, shoulder, volume)}), 3)
+        self.assertIn("22 mL", volume["answer"])
+        self.assertIn("not the chest", shoulder["answer"])
 
 
 if __name__ == "__main__":

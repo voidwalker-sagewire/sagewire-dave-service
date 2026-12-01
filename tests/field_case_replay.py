@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
 
-POLICY_REVISION = "field-evidence-4"
+POLICY_REVISION = "field-evidence-5"
 SPECS = {
     "DAVE_927_BULL_AKAUSHI_": ("down_bloat", [
         "Maintain appropriate urgency for a down, distressed bloated animal.",
@@ -217,11 +217,21 @@ def summarize(results):
             "product_information_replies": sum(row.get("revised_response", {}).get("reply_origin") == "product_information" for row in results),
             "field_reference_replies": sum(row.get("revised_response", {}).get("reply_origin") == "field_reference" for row in results),
             "guarded_reference_replies": sum(row.get("revised_response", {}).get("reply_origin") == "guarded_reference" for row in results),
-            "model_request_attempts": sum(row.get("revised_response", {}).get("model_attempts", 0) for row in results),
+            "model_request_attempts": sum(row.get("revised_response", {}).get("model_attempts", row.get("model_attempts", 0)) for row in results),
             "flagged_turns": sum(bool(row.get("screening_flags")) for row in results),
             "errors": sum(row["status"] == "request_error" for row in results),
             "missing_recorded_answers": sum(row["status"] == "recorded_answer_missing" for row in results),
             "clinical_passes": 0, "clinical_review": "not_performed"}
+
+
+class ReplayRequestError(ValueError):
+    def __init__(self, status, body):
+        super().__init__(f"HTTP {status}: {body}")
+        try:
+            detail = json.loads(body).get("detail", {})
+        except (ValueError, AttributeError):
+            detail = {}
+        self.model_attempts = detail.get("model_attempts", 0) if isinstance(detail, dict) else 0
 
 
 def request_json(url, payload=None):
@@ -237,7 +247,7 @@ def request_json(url, payload=None):
         # Preserve the server's structured error instead of losing its reason
         # behind a generic "HTTP Error 502" in the replay report.
         detail = error.read(16000).decode("utf-8", errors="replace")
-        raise ValueError(f"HTTP {error.code}: {detail}") from error
+        raise ReplayRequestError(error.code, detail) from error
 
 
 def replay(suite, api_base, repeats=1):
@@ -282,7 +292,8 @@ def replay(suite, api_base, repeats=1):
                                     "review_criteria": case["review_criteria"]})
                 except (HTTPError, OSError, ValueError) as error:
                     results.append({"case": case["id"], "turn": index, "repeat": repeat,
-                                    "status": "request_error", "error": str(error)})
+                                    "status": "request_error", "error": str(error),
+                                    "model_attempts": getattr(error, "model_attempts", 0)})
                     # Do not continue downstream without the missing response.
                     break
     return {"kind": "revised_api_replay",

@@ -10,6 +10,10 @@ GRAIN = "https://www.msdvetmanual.com/digestive-system/diseases-of-the-ruminant-
 BLOAT = "https://www.msdvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/bloat-in-ruminants"
 LIMB = "https://www.msdvetmanual.com/musculoskeletal-system/lameness-in-cattle/upper-limb-lameness-in-cattle"
 LA200 = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=d14180ed-329c-464a-a9ac-b7bbf3d59536"
+PLAIN_DRAXXIN = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=258f413b-95e0-4082-a150-85af60b2af80"
+TEMPERATURE = "https://www.msdvetmanual.com/multimedia/table/normal-rectal-temperature-ranges"
+TRIODINE = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=e64d9a18-dedc-4893-a449-d15dc88de17c"
+ADULT_ENTERIC = "https://www.woah.org/en/disease/paratuberculosis/"
 
 FACTS = {
     BQA: "BQA cattle guidance locates routine IM injections in the neck triangle ahead of the shoulder slope. "
@@ -36,7 +40,28 @@ FACTS = {
            "that an ambiguously named LA200/generic bottle is this brand. Its adult cattle IM/SC site limit "
            "is 10 mL; dose and interval vary with indication and route. The label lists several injection "
            "routes and notes BQA does not recommend IM administration. Verify the exact bottle, indication "
-           "and animal class before calculating; do not transfer a regimen, interval or withdrawal to another formulation.",
+           "and animal class before calculating; do not transfer a regimen, interval or withdrawal to another formulation. "
+           "Its cattle label includes specified bacterial pinkeye treated by systemic IM/SC injection. "
+           "This is evidence that systemic antibiotics can treat pinkeye, not verification of dart delivery.",
+    PLAIN_DRAXXIN: "Plain Draxxin injectable contains tulathromycin, not ketoprofen. Its label includes treatment "
+                   "of Moraxella bovis pinkeye in eligible beef/non-lactating dairy cattle by systemic subcutaneous "
+                   "neck injection. Do not transfer that indication to Draxxin KP or other formulations. "
+                   "Systemic injection and a dart device are different issues: an effective drug does not establish "
+                   "device suitability, delivered dose, route compliance or withdrawal for an individual protocol.",
+    TEMPERATURE: "The MSD reference table lists adult beef cow rectal ranges of 98.0–102.4°F (36.7–39.1°C), "
+                 "and dairy cow ranges of 100.4–102.8°F (38.0–39.3°C). A 101.1°F reading is within these normal "
+                 "cattle reference ranges, not a mild fever. Check species/class, measurement and units; this "
+                 "table does not diagnose illness or exclude serious disease when temperature is normal.",
+    TRIODINE: "The reviewed manufacturer's Triodine-7 label describes superficial skin disinfection in listed "
+              "species including cattle. It says not to use in body cavities or deep wounds. This label does "
+              "not establish safety of a peroxide/Scarlet oil/injectable-antibiotic mixture, hoof surgery or "
+              "opening an abscess. A similar product name does not verify the bottle or wound depth.",
+    ADULT_ENTERIC: "WOAH describes a serious chronic intestinal disease in cattle that can cause diarrhea and "
+                   "progressive weight loss despite normal appetite and body temperature. Clinical signs alone "
+                   "are not diagnostic; laboratory confirmation is needed. This is background evidence that "
+                   "normal appetite/temperature do not exclude serious enteric disease, NOT a diagnosis for "
+                   "this animal. Do not presume deworming or grain explains unexplained wasting and diarrhea. "
+                   "The veterinarian needs the duration, examination and appropriate tests.",
 }
 
 
@@ -48,12 +73,20 @@ def field_references(context):
         urls.append(BQA)
     if topics["grain"] and topics["diarrhea"]:
         urls.append(GRAIN)
+    if topics["diarrhea"] and topics["low_energy_or_thin"]:
+        urls.append(ADULT_ENTERIC)
     if topics["bloat"] or topics["grain"]:
         urls.append(BLOAT)
     if topics["swelling"] and topics["joint_or_limb"]:
         urls.append(LIMB)
     if re.search(r"\bla\s*[- ]?200\b", text, re.I):
         urls.append(LA200)
+    if topics.get("pinkeye"):
+        urls.extend(url for url in (LA200, PLAIN_DRAXXIN) if url not in urls)
+    if topics["temperature"]:
+        urls.append(TEMPERATURE)
+    if re.search(r"\btriodine[ -]?7\b", text, re.I):
+        urls.append(TRIODINE)
     return [(FACTS[url], {"source": url, "review_date": "2026-12-01"}) for url in urls]
 
 
@@ -69,6 +102,12 @@ def field_information_reply(question, context, ids, *, image_present=False):
     if image_present:
         return None
     topics = context["topics"]
+    if re.fullmatch(r"\s*(?:dave[, ]+)?triodine[ -]?7[.! ]*", question, re.I):
+        return _reply(
+            "Triodine-7 is a topical skin antiseptic. The reviewed manufacturer's label limits it to "
+            "superficial wounds and says not to use it in deep wounds or body cavities. "
+            "That doesn't verify a peroxide/Scarlet oil/LA-200 mixture or make opening a hoof abscess safe. "
+            "Is the area already draining, and how deep is the wound?", [TRIODINE], ids)
     # Preserve the one known emergency while asking what the unclear object is.
     if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
             and not context["reported_emergency"]["multiple_subjects_possible"]
@@ -92,9 +131,16 @@ def field_information_reply(question, context, ids, *, image_present=False):
                  r"already|gave|injected|accident\w*|overdose|cannot|can't|sick|weak|"
                  r"transdermal|paste|horse|dog|goat|sheep|pig|human)\b", question, re.I):
         return None
-    if not re.search(r"\b(?:neck|shoulder|hip|injection sites?|needle|intramuscular|good location)\b", question, re.I):
+    if re.search(r"\b(?:every animal|each animal|all (?:the )?(?:cattle|animals|cows))\b", question, re.I) and re.search(r"\b\d+\s*(?:cc|ml)\b", question, re.I):
+        return _reply(
+            "No—there isn't one fixed cc dose for every animal. The actual treatment dose depends on the "
+            "exact product, concentration, weight, animal class, indication and route. BQA's 10 mL IM "
+            "per-site limit is not a universal treatment dose. A dart's capacity doesn't set the dose either. "
+            "Which exact product and animal are you asking about?", [BQA], ids)
+    if not re.search(r"\b(?:neck|shoulder|hip|injection sites?|needle|good location)\b", question, re.I):
         return None
-    if re.search(r"\b(?:needle|intramuscular)\b", question, re.I):
+    proposal = re.search(r"\b(\d+)\s*(?:/\s*\d+|and\s+\d+|(?:on )?each side\b)", question, re.I)
+    if re.search(r"\b(?:needle|angle|straight in)\b", question, re.I):
         text = (
             "For a cattle product actually labeled for IM use, BQA places the injection in the neck triangle "
             "ahead of the shoulder slope; IM technique is perpendicular to the muscle. Needle length depends "
@@ -108,6 +154,20 @@ def field_information_reply(question, context, ids, *, image_present=False):
             "For routine cattle IM injections, BQA uses the neck triangle ahead of the shoulder slope. "
             "Shoulder or hip muscle is not a routine substitute. Follow the product's actual route "
             "and site limits. Describe the spot or supply the image before we discuss that location."
+        )
+    elif proposal and int(proposal[1]) > 10:
+        text = (
+            f"If you mean {proposal[1]} mL in each individual IM site, that exceeds BQA's 10 mL per-site "
+            "limit. A verified total dose may need more properly spaced neck sites; shoulder muscle isn't "
+            "the routine alternative. I haven't verified your proposed total or the bottle's route. "
+            "Confirm the exact product directions before dividing a total dose, and don't reduce it to fit equipment."
+        )
+    elif re.search(r"\bfront shoulder\b|\bfront\b.*\bshoulder\b", question, re.I):
+        text = (
+            "By ‘ahead of the shoulder slope,’ BQA means the neck injection triangle—not the chest or "
+            "the shoulder muscle. Properly separated sites on both sides of the neck can be used for a "
+            "product actually labeled for that route. Keep IM sites at or below 10 mL, or the smaller "
+            "product limit, and at least 4 inches apart. The total dose still needs verification."
         )
     else:
         text = (
@@ -150,6 +210,25 @@ def guarded_fallback(question, context, ids):
             "doesn't establish that this is harmless adjustment. Contact your vet today about the symptoms "
             "and ration history. I can't diagnose the cause or give a replacement grain amount from this chat. "
             "If he becomes unable to stand or has breathing difficulty, get emergency help.", [GRAIN], ids)
+    if topics["diarrhea"] and topics["low_energy_or_thin"]:
+        return _reply(
+            "Unexplained poor condition and diarrhea deserve veterinary assessment. Normal appetite, "
+            "a normal temperature or previous deworming do not establish the cause or rule out serious "
+            "intestinal disease. Contact your vet for triage today; don't wait for a fever before asking "
+            "for help. How long has the diarrhea been present, and is the animal drinking normally?", [ADULT_ENTERIC], ids)
+    if topics.get("pinkeye"):
+        return _reply(
+            "Some systemic injectable antibiotics have labeled pinkeye uses in eligible cattle—plain "
+            "Draxxin and Liquamycin LA-200 are examples. That does not transfer the indication to Draxxin KP "
+            "or establish a safe dart protocol. The product, animal class, route, delivered dose and withdrawal "
+            "need to match the veterinarian's plan. Which exact bottle and animal are you discussing now?",
+            [LA200, PLAIN_DRAXXIN], ids)
+    if TRIODINE in ids:
+        return _reply(
+            "The reviewed Triodine-7 label is for superficial skin wounds and excludes deep wounds and body "
+            "cavities. I can't approve the proposed mixture or opening the hoof abscess from this description. "
+            "Ask your vet about the wound depth and appropriate local treatment before applying products inside it.",
+            [TRIODINE], ids)
     if topics["swelling"] and topics["joint_or_limb"]:
         return _reply(
             "I can't establish a diagnosis or a size trend from this description. Persistent unexplained limb "

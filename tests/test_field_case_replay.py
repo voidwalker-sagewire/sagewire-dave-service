@@ -108,6 +108,15 @@ Old answer two.
             with self.assertRaisesRegex(ValueError, 'HTTP 502:.*citation mismatch'):
                 replay.request_json("http://example.invalid", {"question": "example"})
 
+    def test_failed_reply_attempts_are_included_in_model_attempt_count(self):
+        error = replay.ReplayRequestError(502, json.dumps({"detail": {"model_attempts": 2}}))
+        with patch.object(replay, "request_json", side_effect=[
+            {"conversation_policy_revision": replay.POLICY_REVISION}, error,
+        ]):
+            report = replay.replay(self.suite(), "http://127.0.0.1:5006")
+        self.assertEqual(report["summary"]["model_request_attempts"], 2)
+        self.assertEqual(report["summary"]["errors"], 1)
+
     def test_review_markers_catch_known_failure_classes(self):
         examples = [
             ("Vetameg (a vitamin/mineral supplement)", "wrong_vetameg_identity"),

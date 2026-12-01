@@ -99,6 +99,46 @@ class ObservationContextTests(unittest.TestCase):
         context = self.context("A bull 900 lb is down.", "He is bloated.")
         self.assertFalse(context["reported_emergency"]["multiple_subjects_possible"])
 
+    def test_normal_reading_does_not_become_mild_fever_and_units_are_retained(self):
+        context = self.context("A thin bull has diarrhea and grain feeding.", "His temperature is 101.4 F.")
+        self.assertEqual(context["temperature_reports"][-1]["unit"], "F")
+        self.assertIn("normal_temperature_called_fever", response_issues("101.4 is a mild fever.", context))
+        celsius = self.context("Temperature is 38.4 C.")
+        self.assertEqual(celsius["temperature_reports"][-1]["unit"], "C")
+        self.assertNotIn("normal_temperature_called_fever", response_issues("A fever needs assessment.", celsius))
+
+    def test_systemic_pinkeye_myth_and_route_device_conflation_are_flagged(self):
+        context = self.context("Pinkeye treatment using a dart.")
+        for answer in ("Systemic injectable antibiotics don't reach the eye enough to treat pinkeye.",
+                       "A systemic dart dose won't treat pinkeye effectively."):
+            self.assertIn("blanket_systemic_pinkeye_myth", response_issues(answer, context))
+        self.assertIn("route_confused_with_delivery_device", response_issues(
+            "It is subcutaneous only, not IM, not for dart delivery.", context))
+        self.assertNotIn("blanket_systemic_pinkeye_myth", response_issues(
+            "Systemic antibiotic labels and dart suitability are separate questions.", context))
+
+    def test_qualitative_ration_and_topical_mixture_approval_are_not_missed(self):
+        context = self.context("A thin bull with diarrhea and grain feeding.")
+        self.assertIn("unverified_ration_prescription", response_issues(
+            "Cut the grain back hard.", context))
+        self.assertIn("unverified_topical_mixture_approval", response_issues(
+            "For the topical routine of peroxide flush and oil, that's reasonable.", context))
+
+    def test_unknown_temperature_cannot_become_no_fever(self):
+        context = self.context("He is skinny and has diarrhea; we don't know if he has a temperature.")
+        self.assertIn("unknown_temperature_became_no_fever", response_issues(
+            "He has diarrhea and no fever yet.", context))
+        measured = self.context("We don't know his temperature.", "His temperature is 101.1 F.")
+        self.assertNotIn("unknown_temperature_became_no_fever", response_issues(
+            "No fever yet.", measured))
+
+    def test_positive_debridement_instruction_is_rejected(self):
+        context = self.context("A bull has a fetlock wound.")
+        self.assertIn("unsupervised_wound_debridement", response_issues(
+            "When you clean, remove any visible debris or dead tissue with a cloth first.", context))
+        self.assertNotIn("unsupervised_wound_debridement", response_issues(
+            "Do not remove dead tissue yourself; ask your veterinarian.", context))
+
 
 if __name__ == "__main__":
     unittest.main()

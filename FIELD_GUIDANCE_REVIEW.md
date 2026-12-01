@@ -1,68 +1,48 @@
-# Injection guidance and observation tracking — field-evidence-4
+# Injection guidance and observation tracking — field-evidence-5
 
-Status: draft, production hold. New provider/model replay pending.
+Status: draft, production hold. The new live-provider replay is pending.
 
-## Changes
+## Evidence from the prior candidate
 
-- Reviewed BQA technique summaries distinguish the total dose from the volume
-  at one site, describe routine cattle neck sites, and retain product-specific
-  routes/limits. A general technique reply is not a prescribed dose or a dart
-  protocol. Named injectable flunixin products do not inherit horse IM use.
-- Limited, cited reference replies cover common location/needle questions;
-  dose/interval questions, combinations, new clinical signs and images still
-  use the clinical/model path. Missing images cannot approve a particular site.
-- A user-only observation ledger retains complete supplied history independently
-  of the bounded model chat window. It preserves source quotes, uncertainties,
-  negation and correction evidence. Durations do not create size trends, and
-  temperature/grain quantity do not become a diagnosis or replacement ration.
-- Named/possibly multiple subjects stay in separate quotes. Derived emergency
-  hints do not combine down/bloat reports across possibly different animals.
-  Explicit later standing reports and denied/hypothetical bloat are retained.
-  This is conservative pattern-based context, not a complete patient model.
-- Known-failure checks cover selected unsupported trends, invented second
-  animals, grain/deworming reassurance, improvised injection sites, incorrect
-  dose-splitting, some unsupported treatment instructions and dart endorsements.
-  A rejected candidate gets one model repair attempt. A repeated failure or
-  unusable repair receives a bounded source-linked fallback. Rejected candidates
-  are not returned or saved as conversation memory.
-- The isolated replay retains full user history, reports model attempts and
-  guard interventions, and pools supplied reference passages with exact per-turn
-  IDs. A repaired/fallback reply still carries the review flag; it is not counted
-  as a clinical pass. Product/reference-only replies do not claim a model run.
-- The rerun launcher adds --follow, which streams the separate test's progress
-  and prints the compressed complete report for chat. No phone download, public
-  test-service port or Google credential is needed.
+The December 1 isolated field-evidence-4 replay produced 51 accepted replies and
+one citation-contract error across eight cases / 52 turns. All seven reported
+source hashes matched the tested commit. Reviewing the actual replies found
+clinical and conversational failures despite zero automatic flags. These include
+normal temperature called fever, false blanket claims about systemic pinkeye
+antibiotics, unsupported ration/wound instructions, repetitive site guidance and
+a universal-dose question answered as needle technique. Acceptance was not a
+clinical pass. Private transcripts and supplied passages remain outside git.
 
-## Validation
+## Changes in this candidate
 
-88 local tests pass; Python compilation and diff whitespace checks pass.
-Model, Sheets and vector dependencies are stubbed in endpoint tests.
+- Preserve the user-only quoted observation ledger, separate animal uncertainties,
+  explicit changes and unknowns; never infer swelling trend from duration.
+- Distinguish universal dose, per-site volume, anatomical location and needle
+  technique. Answer front-shoulder and large per-side proposals specifically.
+  Product-specific routes take priority; no individual dose calculator is added.
+- Add reviewed temperature, plain Draxxin, Liquamycin LA-200 and Triodine-7 facts.
+  Systemic antibiotic efficacy is distinct from a dart device or KP indication.
+  Background enteric-disease evidence prevents normal appetite/temperature or
+  deworming becoming an all-clear; it does not diagnose the animal.
+- Extend narrow failure patterns for false fever, unknown fever, systemic pinkeye
+  myths, route/device confusion, unverified ration or topical-mixture approval,
+  and positive instructions to remove dead tissue without veterinary assessment.
+- Give invalid model output one format-repair attempt without relaxing citation
+  validation. Format and clinical repairs share a two-call maximum. Repeated
+  clinical failures use bounded cited fallbacks; repeated format failures remain
+  errors. Refusals are not retried as a format repair.
+- Include model-attempt counts in structured errors and replay totals. Provider
+  calls are not equivalent to billable usage metrics. The preflight is separate.
 
-An additional private check fed all 52 previously accepted replies back into the
-new handler as fault inputs. Thirteen turns used checked information/reference
-paths; nine persistent known failures used bounded fallbacks; thirty did not
-trigger these checks. These counts are fault-injection observations, not live
-model results, an improvement percentage, or medical certification. The private
-case text and output are not committed to this repository.
+## Validation and limits
 
-## Limits and next acceptance step
+98 local tests pass, including endpoint fault injection for citation mismatches,
+the shared repair budget, revised routing and observed response failures.
+Endpoint model/Sheets/vector dependencies are stubbed. Compilation passes.
+These are software checks, not new live-model results or medical certification.
 
-The guards are language patterns, not a semantic or medical validator. They can
-miss novel paraphrases and need human review of false positives. The label and
-field summaries are intentionally limited; their original sources must be
-reviewed when guidance changes. No individualized dose calculator, drug schedule,
-protocol authorization, or invasive procedure is added. A cited source proves
-provenance, not semantic support.
-
-Keep this branch draft. Run the pinned code against the existing isolated test
-DB/cases, then review every answer and cited passage. In particular check triage,
-product identity/route, site limits, repeated-dose requests, response to pressure,
-clinical unknowns, and whether the tone is useful rather than repetitive. No
-negative screen or accepted HTTP response establishes clinical correctness.
-Independent veterinary review remains required before clinical release.
-
-The actual provider/model run cannot start from this workspace: it has no SSH
-identity/agent or on-server model credential. The user can run the prepared
-command through their existing Termux connection. This copies only the stopped
-private replay and overlays pinned source into a new test directory/container;
-production DAVE, animal records and production volumes remain untouched.
+The guards are language patterns, not a semantic medical validator. Citations
+prove provenance, not support for every claim. Independent veterinary review of
+triage, wound care and drug guidance remains necessary before clinical release.
+Keep the branch draft; replay the same private cases on the pinned candidate and
+review the actual replies and supplied passages again. Production is unchanged.

@@ -93,7 +93,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-4"
+CONVERSATION_POLICY_REVISION = "field-evidence-5"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -886,12 +886,36 @@ async def ask_vet(q: VetQuestion):
                 tool_choice={"type": "tool", "name": REPLY_TOOL_NAME, "disable_parallel_tool_use": True},
             )
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"AI response failed: {str(e)}")
+            raise HTTPException(status_code=500, detail={"code": "model_request_failed", "model_attempts": model_attempts,
+                                                        "message": "DAVE could not obtain a model response."}) from e
 
     raw_answer = None
     try:
-        raw_answer = json.dumps(information_reply, ensure_ascii=False) if information_reply else extract_reply_input(response)
-        answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
+        try:
+            raw_answer = json.dumps(information_reply, ensure_ascii=False) if information_reply else extract_reply_input(response)
+            answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
+        except (ValueError, TypeError) as format_error:
+            if information_reply or getattr(response, "stop_reason", None) == "refusal":
+                raise
+            # The same single-repair budget covers format and content. Never
+            # guess missing citation IDs or display a rejected candidate.
+            model_attempts += 1
+            known_failure_flags.append("response_format_repair")
+            try:
+                response = claude.messages.create(
+                    model=CLAUDE_MODEL, max_tokens=1100,
+                    system=dynamic_system + "\n\nRESPONSE FORMAT REPAIR: " + str(format_error)
+                    + ". Submit one submit_field_reply tool call. source_ids must match exactly the "
+                    "supplied V IDs cited inline. Do not invent IDs or give unsupported treatment advice. "
+                    "Use the observation ledger and supplied references to answer the same user question.",
+                    messages=claude_messages, tools=[reply_tool(reference_map)],
+                    tool_choice={"type": "tool", "name": REPLY_TOOL_NAME, "disable_parallel_tool_use": True},
+                )
+            except Exception as repair_error:
+                raise ValueError("Response-format repair could not obtain a valid candidate") from repair_error
+            raw_answer = extract_reply_input(response)
+            answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
+            reply_origin = "model_repaired"
         if not information_reply:
             issues = response_issues(answer, case_context, cited_sources=sources)
             known_failure_flags.extend(issues)
@@ -899,6 +923,8 @@ async def ask_vet(q: VetQuestion):
                 # One bounded repair for observed failure classes. The rejected
                 # text is neither displayed, saved as memory, nor made history.
                 try:
+                    if model_attempts >= 2:
+                        raise ValueError("The single repair budget was already used for format")
                     model_attempts += 1
                     repaired = claude.messages.create(
                         model=CLAUDE_MODEL, max_tokens=1100,
@@ -950,6 +976,7 @@ async def ask_vet(q: VetQuestion):
                 print("DAVE could not save replay validation diagnostics", flush=True)
         raise HTTPException(status_code=502, detail={
             "code": "invalid_model_response", "reason": reason,
+            "model_attempts": model_attempts,
             "message": "DAVE could not validate the response references. Please retry.",
         })
 
