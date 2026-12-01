@@ -53,6 +53,8 @@ from dave_medications import (
     medication_context, medication_references, medication_instructions,
     product_information_reply,
 )
+from dave_case_context import build_case_context, case_context_instructions, response_issues
+from dave_field_guidance import field_references, field_information_reply, guarded_fallback
 
 app = FastAPI(title="HerdMate DAVE Vet AI", version="4.0.0")
 
@@ -91,7 +93,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-3"
+CONVERSATION_POLICY_REVISION = "field-evidence-4"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -219,6 +221,8 @@ class VetAnswer(BaseModel):
     history_kind: str = "unverified_conversation"
     conversation_policy_revision: str = CONVERSATION_POLICY_REVISION
     reply_origin: str = "model"
+    model_attempts: int = 1
+    known_failure_flags: list = Field(default_factory=list)
 
 # ── GOOGLE SHEETS LOOKUP ──
 def sheets_get(token: str, sheet_id: str, range_name: str):
@@ -759,6 +763,7 @@ async def ask_vet(q: VetQuestion):
 
     effective_user_id = q.google_user_email or q.user_id or "default"
     history = clean_history(q.conversation_history)
+    case_context = build_case_context(q.question, q.conversation_history)
     scope_id = memory_scope(effective_user_id, q.operation, q.herdmate_sheet_id)
 
     # Look up animal if tag provided
@@ -785,12 +790,23 @@ async def ask_vet(q: VetQuestion):
         q.question, medication_keys, medication_ids, image_present=bool(q.image_base64),
         history=q.conversation_history,
     )
-    # Simple label-identity lookups do not require an embedding/model call.
-    vet_results = medication_results + ([] if information_reply else search_knowledge(knowledge_query(q.question, history)))
+    reply_origin = "product_information" if information_reply else "model"
+    checked_references = medication_results + field_references(case_context)
+    checked_source_ids = {(meta or {}).get("source"): f"V{i}"
+                          for i, (_, meta) in enumerate(checked_references, 1)}
+    if not information_reply:
+        information_reply = field_information_reply(
+            q.question, case_context, checked_source_ids, image_present=bool(q.image_base64)
+        )
+        if information_reply:
+            reply_origin = "field_reference"
+    # Checked information replies do not require an embedding/model call.
+    vet_results = checked_references + ([] if information_reply else search_knowledge(knowledge_query(q.question, history)))
     past_cases = search_memory(q.question, scope_id, q.session_id, history)
 
     # Build dynamic system prompt
-    dynamic_system = VET_SYSTEM_PROMPT + medication_instructions(medication_keys)
+    dynamic_system = (VET_SYSTEM_PROMPT + medication_instructions(medication_keys)
+                      + case_context_instructions(case_context))
 
     # Tell DAVE what TODAY is. Without this, the model guesses the year from
     # its training data and can't reason about recently-born animals (e.g. a
@@ -856,8 +872,11 @@ async def ask_vet(q: VetQuestion):
     claude_messages.append({"role": "user", "content": current_content})
 
     response = None
+    model_attempts = 0
+    known_failure_flags = []
     if not information_reply:
         try:
+            model_attempts = 1
             response = claude.messages.create(
                 model=CLAUDE_MODEL,
                 max_tokens=1100,
@@ -873,6 +892,39 @@ async def ask_vet(q: VetQuestion):
     try:
         raw_answer = json.dumps(information_reply, ensure_ascii=False) if information_reply else extract_reply_input(response)
         answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
+        if not information_reply:
+            issues = response_issues(answer, case_context, cited_sources=sources)
+            known_failure_flags.extend(issues)
+            if issues:
+                # One bounded repair for observed failure classes. The rejected
+                # text is neither displayed, saved as memory, nor made history.
+                try:
+                    model_attempts += 1
+                    repaired = claude.messages.create(
+                        model=CLAUDE_MODEL, max_tokens=1100,
+                        system=dynamic_system + "\n\nREPAIR REQUIRED: The previous candidate failed these "
+                        "known-failure checks: " + json.dumps(issues) + ". Re-read the quoted user "
+                        "observations and supplied references. Remove unsupported assertions and unsafe "
+                        "instructions. Ask the missing question rather than filling it in. Submit a new reply.",
+                        messages=claude_messages, tools=[reply_tool(reference_map)],
+                        tool_choice={"type": "tool", "name": REPLY_TOOL_NAME, "disable_parallel_tool_use": True},
+                    )
+                    repaired_raw = extract_reply_input(repaired)
+                    repaired_answer, repaired_sources, repaired_details = parse_grounded_answer(repaired_raw, reference_map)
+                    remaining = response_issues(repaired_answer, case_context, cited_sources=repaired_sources)
+                    known_failure_flags.extend(remaining)
+                    if remaining:
+                        raise ValueError("Known failure remained after repair")
+                    response, raw_answer = repaired, repaired_raw
+                    answer, sources, source_details = repaired_answer, repaired_sources, repaired_details
+                    reply_origin = "model_repaired"
+                except Exception:
+                    # Keep a useful, bounded reference reply instead of exposing
+                    # the rejected instructions or repeatedly calling the model.
+                    fallback = guarded_fallback(q.question, case_context, checked_source_ids)
+                    raw_answer = json.dumps(fallback, ensure_ascii=False)
+                    answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
+                    reply_origin = "guarded_reference"
     except (ValueError, TypeError) as error:
         # Do not show or persist an answer whose citation contract is invalid.
         # Report the validation reason, not the rejected clinical answer.
@@ -911,8 +963,11 @@ async def ask_vet(q: VetQuestion):
             Path(diagnostics, filename).write_text(json.dumps({
                 "question": q.question, "session_id": q.session_id,
                 "policy_revision": CONVERSATION_POLICY_REVISION,
-                "reply_path": "product_information" if information_reply else "model",
-                "model": None if information_reply else CLAUDE_MODEL,
+                "reply_path": reply_origin,
+                "model": CLAUDE_MODEL if model_attempts else None,
+                "model_attempts": model_attempts,
+                "known_failure_flags": list(dict.fromkeys(known_failure_flags)),
+                "case_context": case_context,
                 "user_named_medication_references": medication_keys,
                 "references": [{"id": f"V{i}", "source": (meta or {}).get("source"), "passage": doc}
                                for i, (doc, meta) in enumerate(vet_results, 1)],
@@ -943,7 +998,9 @@ async def ask_vet(q: VetQuestion):
         # Citation presence is not a calibrated measure of clinical confidence.
         confidence="unverified",
         evidence_status="cited_references" if sources else "no_supporting_reference",
-        reply_origin="product_information" if information_reply else "model",
+        reply_origin=reply_origin,
+        model_attempts=model_attempts,
+        known_failure_flags=list(dict.fromkeys(known_failure_flags)),
         timestamp=datetime.now().isoformat(),
         animal_context=animal_record
     )

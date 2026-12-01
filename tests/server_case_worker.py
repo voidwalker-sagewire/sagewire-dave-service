@@ -1,5 +1,6 @@
 """Run inside a disposable container with revised code and a separate Chroma DB."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +9,27 @@ import time
 
 sys.path.insert(0, "/replay-code")
 import field_case_replay
+
+
+def attach_reference_evidence(report, output):
+    """Pool passages once and map each reply's V IDs to its supplied text."""
+    traces = {}
+    for path in sorted(Path(output).glob("evidence-*.json")):
+        trace = json.loads(path.read_text())
+        traces[(trace.get("session_id"), trace["question"])] = trace
+    catalog = {}
+    for turn in report["turns"]:
+        trace = traces.get((turn.get("session_id"), turn.get("question")))
+        if not trace:
+            continue
+        supplied = {}
+        for reference in trace["references"]:
+            key = hashlib.sha256(json.dumps([reference.get("source"), reference["passage"]],
+                                            ensure_ascii=False).encode()).hexdigest()
+            catalog[key] = {"source": reference.get("source"), "passage": reference["passage"]}
+            supplied[reference["id"]] = key
+        turn["supplied_reference_map"] = supplied
+    report["reference_catalog"] = catalog
 
 
 def main():
@@ -60,6 +82,7 @@ def main():
             return response
         field_case_replay.request_json = progress_request
         report = field_case_replay.replay(suite, "http://127.0.0.1:5005", args.repeats)
+        attach_reference_evidence(report, output)
         report["run_info"] = json.loads((output / "run-info.json").read_text())
         (output / "revised-results.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
         print("REPLAY FINISHED: " + json.dumps(report["summary"]), flush=True)

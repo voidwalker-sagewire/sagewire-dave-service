@@ -1,0 +1,46 @@
+import base64
+from contextlib import redirect_stdout
+import gzip
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from server_case_worker import attach_reference_evidence
+from rerun_server_cases import print_review_report
+
+
+class ReplayEvidenceTests(unittest.TestCase):
+    def test_reference_pool_keeps_exact_passage_and_session_mapping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            for index, session in enumerate(("first", "second")):
+                (output / f"evidence-{index}.json").write_text(json.dumps({
+                    "session_id": session, "question": "Same question",
+                    "references": [{"id": "V2", "source": "official-source", "passage": "Checked text."}],
+                }))
+            report = {"turns": [{"session_id": session, "question": "Same question"} for session in ("first", "second")]}
+            attach_reference_evidence(report, output)
+        self.assertEqual(len(report["reference_catalog"]), 1)
+        for turn in report["turns"]:
+            key = turn["supplied_reference_map"]["V2"]
+            self.assertEqual(report["reference_catalog"][key]["passage"], "Checked text.")
+
+    def test_termux_report_roundtrip_keeps_replies_and_original_private_file(self):
+        report = {"turns": [{"case": "example", "recorded_answer": "Old private reply", "revised_response": {"answer": "New reply"}}]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "revised-results.json"
+            path.write_text(json.dumps(report))
+            capture = io.StringIO()
+            with redirect_stdout(capture):
+                print_review_report(directory)
+            lines = capture.getvalue().splitlines()
+            decoded = json.loads(gzip.decompress(base64.b64decode("".join(lines[1:-1]))))
+            self.assertNotIn("recorded_answer", decoded["turns"][0])
+            self.assertEqual(decoded["turns"][0]["revised_response"]["answer"], "New reply")
+            self.assertEqual(json.loads(path.read_text()), report)
+
+
+if __name__ == "__main__":
+    unittest.main()

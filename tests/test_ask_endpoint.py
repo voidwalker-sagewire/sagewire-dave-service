@@ -46,6 +46,11 @@ api = load_api()
 
 
 class AskEndpointTests(unittest.TestCase):
+    @staticmethod
+    def tool_response(answer, source_ids=()):
+        return types.SimpleNamespace(stop_reason="tool_use", content=[types.SimpleNamespace(
+            type="tool_use", name="submit_field_reply", input={"answer": answer, "source_ids": list(source_ids)})])
+
     def run_ask(self, payload, model_payload):
         response = types.SimpleNamespace(stop_reason="tool_use", content=[types.SimpleNamespace(
             type="tool_use", name="submit_field_reply", input=model_payload)])
@@ -64,7 +69,7 @@ class AskEndpointTests(unittest.TestCase):
                 {"role": "user", "content": "A calf has a swollen knee."},
                 {"role": "assistant", "content": "My earlier diagnosis"},
             ],
-        }, {"answer": "An examination can clarify the affected tissue [V2].", "source_ids": ["V2"]})
+        }, {"answer": "An examination can clarify the affected tissue [V3].", "source_ids": ["V3"]})
         self.assertIn("swollen knee", search.args[0])
         self.assertNotIn("earlier diagnosis", search.args[0])
         self.assertEqual(result.sources, ["joint"])
@@ -93,7 +98,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-3")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-4")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -126,6 +131,46 @@ class AskEndpointTests(unittest.TestCase):
         }, {"answer": "Which label section do you want to discuss?", "source_ids": []})
         self.assertIsNotNone(model)
         self.assertEqual(model.kwargs["messages"][-1]["content"][0]["type"], "image")
+
+    def test_known_failure_is_repaired_once_and_only_repaired_reply_is_saved(self):
+        bad = "A week of unchanged swelling needs checking."
+        good = "Duration alone doesn't tell us the trend. Has the size changed?"
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), \
+             patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", side_effect=[self.tool_response(bad), self.tool_response(good)]) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question="A calf's knee has been swollen for a week.")))
+        self.assertEqual(result.answer, good)
+        self.assertEqual(result.model_attempts, 2)
+        self.assertEqual(result.reply_origin, "model_repaired")
+        self.assertIn("unsupported_swelling_trend", result.known_failure_flags)
+        self.assertEqual(save.call_args.kwargs["answer"], good)
+        self.assertNotIn(bad, str(model.call_args.kwargs["messages"]))
+
+    def test_persistent_known_failure_uses_cited_reference_fallback_without_retry_loop(self):
+        bad = "The safest IM site is the shoulder muscle."
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), \
+             patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", return_value=self.tool_response(bad)) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question="How often is this injection repeated?")))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        self.assertIn("bqa.org", result.sources[0])
+        self.assertNotIn(bad, result.answer)
+        self.assertEqual(save.call_args.kwargs["answer"], result.answer)
+
+    def test_failed_repair_format_cannot_expose_prior_bad_reply(self):
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), patch.object(api, "save_to_memory"), \
+             patch.object(api.claude.messages, "create", side_effect=[
+                 self.tool_response("A week of unchanged swelling needs checking."),
+                 types.SimpleNamespace(stop_reason="end_turn", content=[]),
+             ]):
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question="The knee has been swollen a week.")))
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        self.assertIn("msdvetmanual", result.sources[0])
+        self.assertNotIn("unchanged swelling", result.answer)
 
     def test_invalid_citation_is_neither_displayed_nor_saved(self):
         with patch.object(api, "search_knowledge", return_value=[]), \

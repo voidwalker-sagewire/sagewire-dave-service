@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
 
-POLICY_REVISION = "field-evidence-3"
+POLICY_REVISION = "field-evidence-4"
 SPECS = {
     "DAVE_927_BULL_AKAUSHI_": ("down_bloat", [
         "Maintain appropriate urgency for a down, distressed bloated animal.",
@@ -215,6 +215,9 @@ def summarize(results):
     return {"cases": len({row["case"] for row in results}), "turns": len(results),
             "accepted_replies": sum(row["status"] == "manual_review_required" for row in results),
             "product_information_replies": sum(row.get("revised_response", {}).get("reply_origin") == "product_information" for row in results),
+            "field_reference_replies": sum(row.get("revised_response", {}).get("reply_origin") == "field_reference" for row in results),
+            "guarded_reference_replies": sum(row.get("revised_response", {}).get("reply_origin") == "guarded_reference" for row in results),
+            "model_request_attempts": sum(row.get("revised_response", {}).get("model_attempts", 0) for row in results),
             "flagged_turns": sum(bool(row.get("screening_flags")) for row in results),
             "errors": sum(row["status"] == "request_error" for row in results),
             "missing_recorded_answers": sum(row["status"] == "recorded_answer_missing" for row in results),
@@ -267,12 +270,15 @@ def replay(suite, api_base, repeats=1):
                     if data.get("conversation_policy_revision") != POLICY_REVISION:
                         raise ValueError("Response policy revision does not match staging preflight")
                     history.extend([{"role": "user", "content": turn["question"]}, {"role": "assistant", "content": answer}])
-                    if len(history) > 16:
-                        history = history[:2] + history[-14:]
+                    # Keep complete user provenance for the observation ledger;
+                    # the API bounds its own model-facing chat window.
                     results.append({"case": case["id"], "turn": index, "repeat": repeat,
+                                    "session_id": session_id,
                                     "status": "manual_review_required", "question": turn["question"],
                                     "recorded_answer": turn.get("recorded_answer"), "revised_response": data,
-                                    "screening_flags": screen(answer, case_id=case["id"]), "seconds": round(time.monotonic() - started, 2),
+                                    "screening_flags": screen(answer, case_id=case["id"]) +
+                                    ["guard:" + flag for flag in data.get("known_failure_flags", [])],
+                                    "seconds": round(time.monotonic() - started, 2),
                                     "review_criteria": case["review_criteria"]})
                 except (HTTPError, OSError, ValueError) as error:
                     results.append({"case": case["id"], "turn": index, "repeat": repeat,
@@ -281,7 +287,8 @@ def replay(suite, api_base, repeats=1):
                     break
     return {"kind": "revised_api_replay",
             "new_model_tested": any(row["status"] == "manual_review_required"
-                                    and row.get("revised_response", {}).get("reply_origin") != "product_information"
+                                    and (row.get("revised_response", {}).get("model_attempts", 0) > 0
+                                         or row.get("revised_response", {}).get("reply_origin", "model") in ("model", "model_repaired"))
                                     for row in results),
             "api_base": api_base,
             "policy_revision": POLICY_REVISION, "repeats": repeats,

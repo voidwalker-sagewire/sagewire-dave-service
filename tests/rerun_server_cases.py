@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Copy a stopped private replay, overlay pinned revised code, and rerun it."""
 import argparse
+import base64
 from datetime import datetime, timezone
 import hashlib
+import gzip
 import json
 import os
 from pathlib import Path
@@ -11,15 +13,29 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import textwrap
 from urllib.request import urlopen
 
 OVERLAYS = {
     "herdmate_vet_api.py": "herdmate_vet_api.py",
     "dave_conversation.py": "dave_conversation.py",
     "dave_medications.py": "dave_medications.py",
+    "dave_case_context.py": "dave_case_context.py",
+    "dave_field_guidance.py": "dave_field_guidance.py",
     "tests/field_case_replay.py": "field_case_replay.py",
     "tests/server_case_worker.py": "server_case_worker.py",
 }
+
+
+def print_review_report(output):
+    """Print complete replies and deduplicated references through Termux text."""
+    report = json.loads((Path(output) / "revised-results.json").read_text())
+    for turn in report["turns"]:
+        turn.pop("recorded_answer", None)
+    encoded = base64.b64encode(gzip.compress(json.dumps(report, ensure_ascii=False).encode())).decode()
+    print("BEGIN DAVE REPORT", flush=True)
+    print("\n".join(textwrap.wrap(encoded, 100)), flush=True)
+    print("END DAVE REPORT", flush=True)
 
 
 def replay_configuration(previous):
@@ -45,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous-container", required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--follow", action="store_true", help="Follow progress and print the compressed review report when finished")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):
         raise SystemExit("A pinned 40-character source revision is required")
@@ -85,10 +102,15 @@ def main():
         subprocess.run(command, check=True, capture_output=True, text=True, timeout=120)
     finally:
         envfile.unlink(missing_ok=True)
-    print("Updated test started: " + name)
-    print("Progress command: docker logs --tail 25 " + name)
-    print("Results folder: " + str(output))
-    print("It checks one real reply first and continues through the cases only if that format check succeeds.")
+    print("Updated test started: " + name, flush=True)
+    print("Progress command: docker logs --tail 25 " + name, flush=True)
+    print("Results folder: " + str(output), flush=True)
+    print("It checks one reply first and continues through the same cases only if that format check succeeds.", flush=True)
+    if args.follow:
+        subprocess.run(["docker", "logs", "--follow", name], check=True)
+        if not (output / "revised-results.json").exists():
+            raise SystemExit("Replay stopped before a results report was created; share the preceding test error.")
+        print_review_report(output)
 
 
 if __name__ == "__main__":

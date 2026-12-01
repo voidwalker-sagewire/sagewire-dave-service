@@ -1,0 +1,166 @@
+"""Checked field reference summaries and limited information replies.
+
+Reviewed 2026-12-01. These summaries do not authorize an individual treatment,
+replace a product label, or establish a diagnosis. Full references stay linked.
+"""
+import re
+
+BQA = "https://www.bqa.org/Media/BQA/Docs/bqa-field-guide-2025.pdf"
+GRAIN = "https://www.msdvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/grain-overload-in-ruminants"
+BLOAT = "https://www.msdvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/bloat-in-ruminants"
+LIMB = "https://www.msdvetmanual.com/musculoskeletal-system/lameness-in-cattle/upper-limb-lameness-in-cattle"
+LA200 = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=d14180ed-329c-464a-a9ac-b7bbf3d59536"
+
+FACTS = {
+    BQA: "BQA cattle guidance locates routine IM injections in the neck triangle ahead of the shoulder slope. "
+         "The IM per-site maximum is 10 mL; a product may require a smaller volume. A verified total dose can "
+         "require several sites; do not reduce the dose to fit equipment. Space sites at least 4 inches apart. "
+         "SQ limits follow the product label or veterinarian. Product-specific routes take priority over general "
+         "technique. BQA does not support routine dart treatment; device training, route, delivered dose and "
+         "treatment records need veterinary consideration. The muscle of the shoulder or hip is not a routine alternative.",
+    GRAIN: "Grain overload can cause diarrhea, depression, dehydration and collapse. The severity depends on "
+           "feed type, adaptation, amount and animal factors. A normal or low temperature does not exclude "
+           "serious grain-related disease. A history of grain feeding alone does not diagnose overload or "
+           "prove a sudden increase. Clinical assessment determines management; do not invent a replacement "
+           "grain ration or a multi-day safe waiting period for a thin, lethargic animal with diarrhea.",
+    BLOAT: "High-grain diets can cause frothy feedlot bloat; bloat is not limited to lush legumes. Severe bloat "
+           "can impair breathing and cause collapse and death. A down, bloated animal warrants immediate "
+           "veterinary help. Different causes require different interventions; a lay description alone does "
+           "not distinguish free-gas from frothy bloat. Do not improvise invasive treatment or force-feed a distressed animal.",
+    LIMB: "Swelling around a cattle knee can involve skin, soft tissue or a joint. Septic arthritis often causes "
+          "warmth, swelling, pain and marked lameness; examination and sometimes joint-fluid testing establish "
+          "the diagnosis. Local warmth alone cannot locate the lesion or confirm joint infection. Normal "
+          "walking does not establish that a persistent unexplained swelling is harmless. Duration does not "
+          "establish whether swelling increased, decreased or remained the same.",
+    LA200: "This reference is specifically Liquamycin LA-200 injectable (200 mg/mL oxytetracycline), not proof "
+           "that an ambiguously named LA200/generic bottle is this brand. Its adult cattle IM/SC site limit "
+           "is 10 mL; dose and interval vary with indication and route. The label lists several injection "
+           "routes and notes BQA does not recommend IM administration. Verify the exact bottle, indication "
+           "and animal class before calculating; do not transfer a regimen, interval or withdrawal to another formulation.",
+}
+
+
+def field_references(context):
+    topics = context["topics"]
+    text = "\n".join(o["text"] for o in context["observations"])
+    urls = []
+    if topics["injection"]:
+        urls.append(BQA)
+    if topics["grain"] and topics["diarrhea"]:
+        urls.append(GRAIN)
+    if topics["bloat"] or topics["grain"]:
+        urls.append(BLOAT)
+    if topics["swelling"] and topics["joint_or_limb"]:
+        urls.append(LIMB)
+    if re.search(r"\bla\s*[- ]?200\b", text, re.I):
+        urls.append(LA200)
+    return [(FACTS[url], {"source": url, "review_date": "2026-12-01"}) for url in urls]
+
+
+def _reply(text, urls, ids):
+    if any(url not in ids for url in urls):
+        raise ValueError("A checked field reply is missing its supplied source")
+    source_ids = [ids[url] for url in urls]
+    return {"answer": text + " " + " ".join(f"[{i}]" for i in source_ids), "source_ids": source_ids}
+
+
+def field_information_reply(question, context, ids, *, image_present=False):
+    """Answer limited technique questions; do not generate a treatment plan."""
+    if image_present:
+        return None
+    topics = context["topics"]
+    # Preserve the one known emergency while asking what the unclear object is.
+    if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
+            and not context["reported_emergency"]["multiple_subjects_possible"]
+            and re.search(r"\bcalving too\b", question, re.I)
+            and re.search(r"\b(?:reach|tool|far|enough)\b", question, re.I)
+            and not re.search(r"\b(?:cow|another animal|second animal)\b", question, re.I)):
+        return _reply(
+            "What equipment do you mean by ‘calving too’? I can't identify the tool from that wording. "
+            "The bull you described as down and bloated still needs an emergency vet now. "
+            "Tell the vet what equipment you have; don't force an unidentified tool into him or puncture the abdomen yourself.",
+            [BLOAT], ids,
+        )
+    if not topics["injection"]:
+        return None
+    # New clinical signs, drug selection, drug combinations, timing, darting,
+    # dose calculations and pictures require the clinical/model path.
+    if re.search(r"\b(?:swoll\w*|swell\w*|bleed\w*|bloat\w*|diarrh\w*|"
+                 r"fever|breath\w*|collapse\w*|died|reaction|how often|interval|"
+                 r"repeat|penicillin|mix\w*|together|dart|dark gun|"
+                 r"withdraw\w*|how many cc|how much|dose per|mg/kg|mg/lb|"
+                 r"already|gave|injected|accident\w*|overdose|cannot|can't|sick|weak|"
+                 r"transdermal|paste|horse|dog|goat|sheep|pig|human)\b", question, re.I):
+        return None
+    if not re.search(r"\b(?:neck|shoulder|hip|injection sites?|needle|intramuscular|good location)\b", question, re.I):
+        return None
+    if re.search(r"\b(?:needle|intramuscular)\b", question, re.I):
+        text = (
+            "For a cattle product actually labeled for IM use, BQA places the injection in the neck triangle "
+            "ahead of the shoulder slope; IM technique is perpendicular to the muscle. Needle length depends "
+            "on animal size, route and product, so don't assume a 3/4-inch needle is right. "
+            "This does not make an IV-only or SQ product suitable for IM injection. "
+            "Which exact injectable product is this for?"
+        )
+    elif re.search(r"\bgood location\b", question, re.I):
+        text = (
+            "I don't have an image in this request, so I can't approve that particular spot. "
+            "For routine cattle IM injections, BQA uses the neck triangle ahead of the shoulder slope. "
+            "Shoulder or hip muscle is not a routine substitute. Follow the product's actual route "
+            "and site limits. Describe the spot or supply the image before we discuss that location."
+        )
+    else:
+        text = (
+            "For routine cattle IM injections, use the neck triangle ahead of the shoulder slope, "
+            "rather than shoulder or hip muscle. You can use properly separated sites on both sides of the neck. "
+            "Follow any label-specific site requirement. "
+            "BQA limits IM volume to 10 mL per site; follow any smaller product limit and space sites "
+            "at least 4 inches apart. A verified total dose can be divided across suitable sites. "
+            "I haven't verified the total dose or route for this bottle, so those volumes aren't approved "
+            "as a dosing plan. Don't reduce a dose to fit a syringe."
+        )
+    # Never import a horse IM route into a cattle product whose label is IV-only.
+    if re.search(r"\b(?:banamine|vetameg)\b", question, re.I):
+        text = (
+            "Banamine injectable and Vetameg injectable have IV-only cattle labels; general IM neck guidance "
+            "does not apply to them. Check the exact formulation and speak with your vet about the route."
+        )
+        medication_urls = [url for url in ids if "setid=2e531abd" in url or "setid=c166af9b" in url]
+        return _reply(text, medication_urls or [BQA], ids)
+    if any(re.search(r"\bdart\b", o["text"], re.I) for o in context["observations"]):
+        text += (" These are ordinary injection principles, not approval of a dart-gun plan. "
+                 "BQA does not support routine dart treatment; review the actual product, device, "
+                 "route and delivered dose with your vet.")
+    return _reply(text, [BQA], ids)
+
+
+def guarded_fallback(question, context, ids):
+    """Bounded reply after a repeated known-failure check, never a new diagnosis."""
+    topics = context["topics"]
+    if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
+            and not context["reported_emergency"]["multiple_subjects_possible"]):
+        return _reply(
+            "The down, bloated animal needs an emergency vet now. I can't safely identify a tool or "
+            "recommend an invasive intervention from this description. Tell the vet he is down and bloated, "
+            "describe his breathing, and name the equipment you have. I have no clear report of a second animal.",
+            [BLOAT], ids)
+    if topics["grain"] and topics["diarrhea"]:
+        return _reply(
+            "The animal's condition and feeding history need veterinary assessment; a normal temperature "
+            "doesn't establish that this is harmless adjustment. Contact your vet today about the symptoms "
+            "and ration history. I can't diagnose the cause or give a replacement grain amount from this chat. "
+            "If he becomes unable to stand or has breathing difficulty, get emergency help.", [GRAIN], ids)
+    if topics["swelling"] and topics["joint_or_limb"]:
+        return _reply(
+            "I can't establish a diagnosis or a size trend from this description. Persistent unexplained limb "
+            "swelling, particularly with warmth or discomfort, warrants a veterinary assessment. "
+            "Duration alone doesn't tell us whether a swelling is getting bigger or smaller. "
+            "What size change, if any, have you actually observed?", [LIMB], ids)
+    if topics["injection"]:
+        return _reply(
+            "I can't validate a treatment or injection plan from this information. Routine cattle IM guidance "
+            "uses neck sites, with the actual product label determining route and site limits. "
+            "Keep total dose separate from volume per site; don't improvise a shoulder/hip site or reduce "
+            "the dose to fit equipment. Confirm the exact product and intended route with your vet.", [BQA], ids)
+    return {"answer": "I couldn't substantiate that advice. What is the animal's main symptom right now? "
+            "If it is down or struggling to breathe, contact an emergency vet now.", "source_ids": []}
