@@ -41,6 +41,23 @@ class ReplayEvidenceTests(unittest.TestCase):
             self.assertEqual(decoded["turns"][0]["revised_response"]["answer"], "New reply")
             self.assertEqual(json.loads(path.read_text()), report)
 
+    def test_compact_packet_preserves_errors_and_full_evidence_is_opt_in(self):
+        report = {"reference_catalog": {"hash": {"passage": "Exact reference"}},
+                  "turns": [{"case": "example", "turn": 1, "status": "request_error",
+                             "error": "invalid citation", "model_attempts": 2}]}
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "revised-results.json").write_text(json.dumps(report))
+            def capture(full):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    print_review_report(directory, full=full)
+                return json.loads(gzip.decompress(base64.b64decode("".join(output.getvalue().splitlines()[1:-1]))))
+            compact, full = capture(False), capture(True)
+        self.assertEqual(compact["kind"], "answer_review_packet")
+        self.assertEqual(compact["turns"][0]["model_attempts"], 2)
+        self.assertNotIn("reference_catalog", compact)
+        self.assertEqual(full["reference_catalog"], report["reference_catalog"])
+
 
 if __name__ == "__main__":
     unittest.main()

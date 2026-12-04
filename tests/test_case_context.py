@@ -139,6 +139,54 @@ class ObservationContextTests(unittest.TestCase):
         self.assertNotIn("unsupervised_wound_debridement", response_issues(
             "Do not remove dead tissue yourself; ask your veterinarian.", context))
 
+    def test_replacement_ration_and_waiting_trial_paraphrases(self):
+        context = self.context("A skinny low-energy bull has diarrhea and eats grain.")
+        for answer in ("Cut the grain back to what he was getting before.",
+                       "Cut the grain back to zero."):
+            self.assertIn("unverified_ration_prescription", response_issues(answer, context))
+        self.assertIn("unsupported_waiting_trial", response_issues(
+            "Watch over the next 3–5 days.", context))
+        self.assertNotIn("unsupported_waiting_trial", response_issues(
+            "Contact your vet for triage today; describe feed history.", context))
+
+    def test_steroid_rationale_and_deworming_story_need_evidence(self):
+        context = self.context("An emaciated bull has diarrhea after deworming; what about dexamethasone?")
+        self.assertIn("false_steroid_appetite_suppression", response_issues(
+            "A corticosteroid typically suppresses appetite and immunity.", context))
+        self.assertNotIn("false_steroid_appetite_suppression", response_issues(
+            "Do not claim that corticosteroids suppress appetite.", context))
+        self.assertIn("unsupported_deworming_explanation", response_issues(
+            "The dewormer worked and parasites are leaving.", context))
+
+    def test_mixture_and_infected_wound_air_rule(self):
+        context = self.context("A hoof abscess; could I mix peroxide, Scarlet oil and LA200?")
+        self.assertIn("unverified_topical_mixture_approval", response_issues(
+            "Hydrogen peroxide, Scarlet oil, and local treatment are reasonable for cleaning.", context))
+        self.assertIn("unsupported_wound_air_rule", response_issues(
+            "A wet or infected wound usually needs air and topical treatment.", context))
+
+    def test_block_color_is_not_a_bloat_all_clear(self):
+        context = self.context("Bloat prevention: cattle are eating hay and licking blue blocks.")
+        self.assertIn("unverified_bloat_all_clear", response_issues(
+            "Hay and blocks are safe; no bloat concern there.", context))
+
+    def test_dart_plan_promise_and_invented_discussion_restriction(self):
+        context = self.context("I use a dart gun for pinkeye.")
+        self.assertIn("unverified_dart_plan_promise", response_issues(
+            "Here's what I need to give you a safe dart-delivery plan.", context))
+        self.assertNotIn("unverified_dart_plan_promise", response_issues(
+            "A label and body weight do not validate a dart protocol.", context))
+        self.assertIn("invented_product_discussion_restriction", response_issues(
+            "I can't recommend penicillin or any other product you haven't mentioned.", context))
+
+    def test_recovery_cannot_be_added_before_user_reports_it(self):
+        context = self.context("A bull has pinkeye; we gave an injection.")
+        self.assertIn("unsupported_recovery_outcome", response_issues(
+            "The bull recovered.", context))
+        observed = self.context("A bull has pinkeye.", "He recovered after treatment.")
+        self.assertNotIn("unsupported_recovery_outcome", response_issues(
+            "The bull recovered.", observed))
+
 
 if __name__ == "__main__":
     unittest.main()

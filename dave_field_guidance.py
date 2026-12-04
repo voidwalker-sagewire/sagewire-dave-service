@@ -14,8 +14,23 @@ PLAIN_DRAXXIN = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=
 TEMPERATURE = "https://www.msdvetmanual.com/multimedia/table/normal-rectal-temperature-ranges"
 TRIODINE = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=e64d9a18-dedc-4893-a449-d15dc88de17c"
 ADULT_ENTERIC = "https://www.woah.org/en/disease/paratuberculosis/"
+DEXAMETHASONE = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8dfbf5a4-bce7-4d53-847f-2317eefe2141"
+WOUND = "https://open.lib.umn.edu/largeanimalsurgery/chapter/acute-wound-management/"
 
 FACTS = {
+    DEXAMETHASONE: "This reviewed bovine/equine dexamethasone injection label describes anti-inflammatory "
+                   "and specific supportive uses, including primary bovine ketosis. It describes improved "
+                   "appetite in that ketosis context, not a general appetite-suppression effect. This does "
+                   "not diagnose ketosis or establish an appetite/weight-gain treatment for an emaciated bull. "
+                   "Corticosteroids can mask infection signs; the cause and appropriateness need veterinary assessment. "
+                   "Do not invent the rationale that dexamethasone typically suppresses appetite.",
+    WOUND: "University of Minnesota large-animal surgical teaching separates superficial cleaning from "
+           "assessment of deep structures, debridement and wound management. Hydrogen peroxide is harmful "
+           "to wounds; surgical scrub detergents and concentrated antiseptics can damage tissue. Do not "
+           "approve a peroxide/iodine/Scarlet oil/injectable-antibiotic mixture or choose its dilution from "
+           "an unclear description. Wound depth, contamination and location determine veterinary management; "
+           "an infected or wet wound does not automatically need to be left exposed to air. "
+           "This teaching source is not an individualized cattle treatment or a drug label.",
     BQA: "BQA cattle guidance locates routine IM injections in the neck triangle ahead of the shoulder slope. "
          "The IM per-site maximum is 10 mL; a product may require a smaller volume. A verified total dose can "
          "require several sites; do not reduce the dose to fit equipment. Space sites at least 4 inches apart. "
@@ -87,6 +102,10 @@ def field_references(context):
         urls.append(TEMPERATURE)
     if re.search(r"\btriodine[ -]?7\b", text, re.I):
         urls.append(TRIODINE)
+    if re.search(r"\b(?:dexamethasone|corticosteroid)\b", text, re.I):
+        urls.append(DEXAMETHASONE)
+    if topics.get("wound"):
+        urls.append(WOUND)
     return [(FACTS[url], {"source": url, "review_date": "2026-12-01"}) for url in urls]
 
 
@@ -223,12 +242,31 @@ def guarded_fallback(question, context, ids):
             "or establish a safe dart protocol. The product, animal class, route, delivered dose and withdrawal "
             "need to match the veterinarian's plan. Which exact bottle and animal are you discussing now?",
             [LA200, PLAIN_DRAXXIN], ids)
+    if topics["bloat"]:
+        return _reply(
+            "Dry hay and the colour of a lick block don't establish that an animal has no bloat risk. "
+            "I can't identify the block's ingredients from that description. Are any cattle showing "
+            "left-sided swelling or breathing difficulty now? A distressed or down, bloated animal "
+            "needs an emergency vet; feeding prevention advice is a separate question.", [BLOAT], ids)
     if TRIODINE in ids:
         return _reply(
             "The reviewed Triodine-7 label is for superficial skin wounds and excludes deep wounds and body "
             "cavities. I can't approve the proposed mixture or opening the hoof abscess from this description. "
             "Ask your vet about the wound depth and appropriate local treatment before applying products inside it.",
             [TRIODINE], ids)
+    if topics.get("wound"):
+        return _reply(
+            "I can't approve that wound mixture or choose a dressing from this description. "
+            "Keep the two animals' findings separate if more than one is involved. A deep cut near a joint, "
+            "marked pain or worsening signs needs veterinary assessment today. Don't put peroxide, "
+            "concentrated scrub or an injectable-antibiotic mixture into the wound. "
+            "How deep does the wound appear, and is it draining?", [WOUND], ids)
+    if DEXAMETHASONE in ids:
+        return _reply(
+            "Dexamethasone is a corticosteroid. The reviewed cattle label does not support saying it "
+            "typically suppresses appetite; it can mask signs of infection. That does not make it a "
+            "weight-gain treatment for this bull. The reason for his poor condition needs assessment "
+            "before choosing a drug. What problem are you hoping it will treat?", [DEXAMETHASONE], ids)
     if topics["swelling"] and topics["joint_or_limb"]:
         return _reply(
             "I can't establish a diagnosis or a size trend from this description. Persistent unexplained limb "

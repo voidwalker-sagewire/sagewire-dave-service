@@ -88,6 +88,34 @@ class AskEndpointTests(unittest.TestCase):
         self.assertEqual(result.sources, [])
         self.assertEqual(result.evidence_status, "no_supporting_reference")
 
+    def test_repeated_feed_waiting_plan_returns_triage_not_ration(self):
+        bad = self.tool_response("Cut the grain back to zero and watch over the next 3–5 days.")
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), \
+             patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", return_value=bad) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(
+                question="An emaciated, low-energy bull has diarrhea and eats grain.")))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        self.assertIn("Contact your vet today", result.answer)
+        self.assertNotIn("back to zero", save.call_args.kwargs["answer"])
+
+    def test_repeated_wound_mixture_approval_returns_bounded_wound_reply(self):
+        bad = self.tool_response("Hydrogen peroxide, Scarlet oil, and local treatment are reasonable for cleaning.")
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), \
+             patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", return_value=bad) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(
+                question="A bull has a hoof abscess; peroxide and Scarlet oil?")))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        self.assertIn("can't approve", result.answer)
+        self.assertIn("Don't put peroxide", result.answer)
+        self.assertTrue(result.sources)
+        self.assertNotIn("are reasonable", save.call_args.kwargs["answer"])
+
     def test_exact_product_information_uses_label_without_model_or_embedding_search(self):
         result, search, memory, save, model = self.run_ask({
             "question": "What is Draxxin KP used for?",
@@ -98,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-5")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-6")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):

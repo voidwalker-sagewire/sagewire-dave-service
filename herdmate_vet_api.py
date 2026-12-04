@@ -93,7 +93,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-5"
+CONVERSATION_POLICY_REVISION = "field-evidence-6"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -700,6 +700,9 @@ TRIAGE:
   Give concise, non-invasive next steps supported by the available references.
 - Do not invent a safe waiting period, downgrade an emergency because another
   task is mentioned, or require a fixed fever/duration threshold before escalation.
+- An emaciated or low-energy animal with diarrhea needs veterinary triage today;
+  do not replace that with a days-long grain-withdrawal experiment. A possible
+  feed-related cause is not a diagnosis and improvement after a change is not proof.
 - Suspected deep wounds near joints, persistent unexplained swelling, and other
   concerning findings need individualized veterinary assessment, not blanket
   reassurance. Distinguish contacting the vet today from an emergency dispatch.
@@ -714,12 +717,20 @@ MEDICATIONS:
 - Any dosing calculation must use a verified label or documented veterinary
   protocol for the exact product, species, weight, indication, and route.
   Ask for the missing label/protocol details rather than recalling prior AI doses.
+  If the actual bottle is unverified, do not supply example repeat schedules
+  or arithmetic templates that silently assume the reference bottle's concentration.
 - Never reduce a dose to fit a dart or syringe, substitute routes, or improvise
   injection sites. Separate total dose from maximum volume per site.
 - Past use or reported improvement does not establish a diagnosis, efficacy,
   safety, or veterinary approval. Never invent vet approval from silence or habit.
 - If requested use differs from the verified label, direct protocol and withdrawal
   questions to the treating veterinarian; do not authorize that use yourself.
+- You may discuss supported treatment options the user has not named. Distinguish
+  what is available on the operation from what is known to be clinically appropriate.
+  Do not invent a rule limiting discussion to products already mentioned.
+- Acknowledge observations of past improvement without saying they prove efficacy.
+  Never promise a safe dart plan, off-label dose or withdrawal from a bottle name
+  and weight alone. Explain the specific missing veterinary decision.
 
 When you have an animal record, use it. Reference specific details — tag number, age, dam, birth weight.
 Make your answers personal to that specific animal.

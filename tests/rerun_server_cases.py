@@ -27,12 +27,25 @@ OVERLAYS = {
 }
 
 
-def print_review_report(output):
-    """Print complete replies and deduplicated references through Termux text."""
+def print_review_report(output, *, full=False):
+    """Print an answer review packet; retain the full evidence report on server."""
     report = json.loads((Path(output) / "revised-results.json").read_text())
     for turn in report["turns"]:
         turn.pop("recorded_answer", None)
-    encoded = base64.b64encode(gzip.compress(json.dumps(report, ensure_ascii=False).encode())).decode()
+    if not full:
+        # Avoid repeating long retrieved passages and bookkeeping in mobile
+        # copy/paste. This is explicitly a projection, never the full evidence.
+        report = {
+            "kind": "answer_review_packet", "policy_revision": report.get("policy_revision"),
+            "summary": report.get("summary"), "run_info": report.get("run_info"),
+            "limitations": report.get("limitations", []) + [
+                "Compact transfer: supplied passage catalog remains in the original revised-results.json on the server."],
+            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "error", "model_attempts") if k in t}
+                      | {"revised_response": {k: t.get("revised_response", {})[k] for k in
+                         ("answer", "sources", "reply_origin", "model_attempts", "known_failure_flags")
+                         if k in t.get("revised_response", {})}} for t in report["turns"]],
+        }
+    encoded = base64.b64encode(gzip.compress(json.dumps(report, ensure_ascii=False, separators=(",", ":")).encode())).decode()
     print("BEGIN DAVE REPORT", flush=True)
     print("\n".join(textwrap.wrap(encoded, 100)), flush=True)
     print("END DAVE REPORT", flush=True)
@@ -62,6 +75,7 @@ def main():
     parser.add_argument("--previous-container", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--follow", action="store_true", help="Follow progress and print the compressed review report when finished")
+    parser.add_argument("--full-report", action="store_true", help="Include the full supplied-passage catalog in the chat transfer")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):
         raise SystemExit("A pinned 40-character source revision is required")
@@ -110,7 +124,7 @@ def main():
         subprocess.run(["docker", "logs", "--follow", name], check=True)
         if not (output / "revised-results.json").exists():
             raise SystemExit("Replay stopped before a results report was created; share the preceding test error.")
-        print_review_report(output)
+        print_review_report(output, full=args.full_report)
 
 
 if __name__ == "__main__":

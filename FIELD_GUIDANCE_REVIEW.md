@@ -1,48 +1,51 @@
-# Injection guidance and observation tracking — field-evidence-5
+# Field evidence and conversation — field-evidence-6
 
-Status: draft, production hold. The new live-provider replay is pending.
+Status: draft; production unchanged. New live-provider replay pending.
 
-## Evidence from the prior candidate
+## Prior live replay
 
-The December 1 isolated field-evidence-4 replay produced 51 accepted replies and
-one citation-contract error across eight cases / 52 turns. All seven reported
-source hashes matched the tested commit. Reviewing the actual replies found
-clinical and conversational failures despite zero automatic flags. These include
-normal temperature called fever, false blanket claims about systemic pinkeye
-antibiotics, unsupported ration/wound instructions, repetitive site guidance and
-a universal-dose question answered as needle technique. Acceptance was not a
-clinical pass. Private transcripts and supplied passages remain outside git.
+The user-reported December 4 UTC replay (December 3 evening Eastern) returned
+52 accepted replies, zero request errors, one format-repair flag and 39 model
+attempts across eight cases. All 52 reply records were parsed for review. The
+full transferred gzip CRC and complete supplied-passage catalog were not
+independently verified in this review; do not claim source-hash verification.
 
-## Changes in this candidate
+The normal-temperature classification, systemic pinkeye discussion, universal
+cc-dose answer and distinct injection-site follow-ups improved. Remaining
+failures include an unsupported feeding trial for a wasting bull with diarrhea,
+false steroid-appetite rationale, wound mixture/air advice, bloat reassurance,
+an invented recovery outcome and promises to authorize a dart plan. A clean
+request count is not a clinical pass.
 
-- Preserve the user-only quoted observation ledger, separate animal uncertainties,
-  explicit changes and unknowns; never infer swelling trend from duration.
-- Distinguish universal dose, per-site volume, anatomical location and needle
-  technique. Answer front-shoulder and large per-side proposals specifically.
-  Product-specific routes take priority; no individual dose calculator is added.
-- Add reviewed temperature, plain Draxxin, Liquamycin LA-200 and Triodine-7 facts.
-  Systemic antibiotic efficacy is distinct from a dart device or KP indication.
-  Background enteric-disease evidence prevents normal appetite/temperature or
-  deworming becoming an all-clear; it does not diagnose the animal.
-- Extend narrow failure patterns for false fever, unknown fever, systemic pinkeye
-  myths, route/device confusion, unverified ration or topical-mixture approval,
-  and positive instructions to remove dead tissue without veterinary assessment.
-- Give invalid model output one format-repair attempt without relaxing citation
-  validation. Format and clinical repairs share a two-call maximum. Repeated
-  clinical failures use bounded cited fallbacks; repeated format failures remain
-  errors. Refusals are not retried as a format repair.
-- Include model-attempt counts in structured errors and replay totals. Provider
-  calls are not equivalent to billable usage metrics. The preflight is separate.
+## Candidate changes
 
-## Validation and limits
+- Add reviewed bovine dexamethasone and university large-animal wound references.
+  Do not infer ketosis or treatment suitability from a general label fact.
+- Strengthen triage and medication instructions: no days-long feeding experiment
+  for a thin, low-energy animal with diarrhea; no invented deworming explanation;
+  no assumed recovery, routine appetite-suppression rationale, generic repeat
+  schedules or dose templates for an unverified bottle.
+- Extend narrow guards for these observed statements, unverified peroxide
+  approval, wound-air rules, feed/block all-clears and safe-dart-plan promises.
+  Drug options can be discussed without pretending the operation has them.
+- Preserve the single shared format/content repair budget and strict citations.
+  Repeated failures use bounded cited fallback replies; no unvalidated response
+  becomes memory. These checks are patterns, not a medical semantic validator.
+- Default mobile transfer now sends a compact answer packet. Full answers,
+  sources, origins, flags and errors are retained; the exact supplied passage
+  catalog stays in the original server report. --full-report includes that
+  catalog when needed. The original file is never overwritten by transfer.
 
-98 local tests pass, including endpoint fault injection for citation mismatches,
-the shared repair budget, revised routing and observed response failures.
-Endpoint model/Sheets/vector dependencies are stubbed. Compilation passes.
-These are software checks, not new live-model results or medical certification.
+## Validation
 
-The guards are language patterns, not a semantic medical validator. Citations
-prove provenance, not support for every claim. Independent veterinary review of
-triage, wound care and drug guidance remains necessary before clinical release.
-Keep the branch draft; replay the same private cases on the pinned candidate and
-review the actual replies and supplied passages again. Production is unchanged.
+107 local tests pass, including endpoint failure/repair orchestration and
+positive/negative cases for the new guards. Python compilation and whitespace
+checks pass. Provider, Sheets and vector dependencies are stubbed in endpoint
+tests. Private observed replies were also fed back as fault candidates, not
+newly generated model answers; those results are not clinical pass rates.
+
+A new live replay and independent veterinary review remain outstanding. Check
+triage, topical/wound care, exact-product use, handling constraints, and semantic
+support from cited passages. Do not merge or deploy based only on a request
+count, a negative rule screen or valid source IDs. Private cases and outputs
+remain excluded from this public repository.

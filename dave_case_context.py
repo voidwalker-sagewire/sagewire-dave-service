@@ -90,6 +90,7 @@ def build_case_context(question, history):
         "topics": {
             "swelling": has(r"\bswell\w*|\bswoll\w*"),
             "joint_or_limb": has(r"\b(?:knee|joint|ankle|fetlock|fatlock|hoof|leg)\b"),
+            "wound": has(r"\b(?:wound\w*|laceration\w*|abscess\w*|peroxide|scarlet oil)\b"),
             "grain": has(r"\bgrain\b"),
             "diarrhea": has(r"\bdiarrh\w*|\bloose (?:stool|manure)"),
             "low_energy_or_thin": has(r"\b(?:skinny|thin|emaciat\w*|lethargic|low energy)|\bdoesn't have a lot of energy\b"),
@@ -119,6 +120,13 @@ def case_context_instructions(context):
         "Do not reject systemic antibiotic treatment of pinkeye as a class: the supplied exact labels include "
         "eligible cattle uses. Drug selection, labeled route and dart-device suitability are separate questions. "
         "Do not turn a subcutaneous route into a blanket ban on every dart device. "
+        "Do not promise a safe dart-delivery plan or off-label dose/withdrawal after a bottle name is supplied. "
+        "Acknowledge reported improvement without asserting that repeated use proves efficacy or safety. "
+        "In a thin, low-energy animal with diarrhea, do not prescribe a replacement grain ration or "
+        "suggest waiting days to see whether feed changes fix it; lead with veterinary triage today. "
+        "Do not explain diarrhea as successful deworming or parasites leaving without evidence. "
+        "Do not claim corticosteroids typically suppress appetite. Wound dressing depends on depth, "
+        "location and contamination, not a rule that infected wounds need air. "
         "Ask one or two missing questions after giving any supported useful guidance; do not scold or "
         "restart a checklist of already answered facts. If a name or observation is ambiguous, say exactly "
         "what needs clarification. Do not rewrite uncertainty into a confident claim."
@@ -165,7 +173,21 @@ def response_issues(answer, context, *, cited_sources=None):
             issues.append("unverified_ration_prescription")
         if re.search(r"\b(?:drop|cut|reduce) the grain back (?:hard|significantly)|\bmove (?:him|her|them) to forage[ -](?:based feeding|only)\b", assertions, re.I):
             issues.append("unverified_ration_prescription")
+        if re.search(r"\b(?:cut|reduce|drop|zero)\b[^\n.!?]{0,30}\bgrain\b[^\n.!?]{0,65}\b(?:zero|before|previous|prior ration)\b", text, re.I):
+            issues.append("unverified_ration_prescription")
+        if topics["low_energy_or_thin"] and re.search(
+            r"\b(?:watch|monitor)\b[^\n.!?]{0,40}\b(?:few|\d+(?:[–-]\d+)?) days\b|"
+            r"\blet's see what cutting the grain does\b", text, re.I):
+            issues.append("unsupported_waiting_trial")
+    if topics["diarrhea"] and re.search(r"\b(?:dewormer worked and parasites are leaving|parasites (?:are )?leaving)\b", text, re.I):
+        issues.append("unsupported_deworming_explanation")
+    if re.search(r"\b(?:corticosteroids?|dexamethasone|it'll)\b[^\n.!?]{0,80}\b(?:suppresses|suppress)\b[^\n.!?]{0,25}\bappetite\b", text, re.I):
+        if not re.search(r"\b(?:not|never|don't|doesn't|do not|does not)\b[^\n.!?]{0,35}\bsuppress", text, re.I):
+            issues.append("false_steroid_appetite_suppression")
     user_text = "\n".join(o["text"] for o in context["observations"])
+    if re.search(r"\b(?:ate and recovered|the bull recovered|the animal recovered)\b", assertions, re.I) and not re.search(
+            r"\b(?:recover\w*|improv\w*|got better|worked|overnight)\b", user_text, re.I):
+        issues.append("unsupported_recovery_outcome")
     if not context.get("temperature_reports") and re.search(r"\b(?:have not taken|haven't taken|don't know)\b.{0,50}\btemp(?:erature)?\b", user_text, re.I):
         if re.search(r"\bno fever yet\b", assertions, re.I):
             issues.append("unknown_temperature_became_no_fever")
@@ -186,6 +208,14 @@ def response_issues(answer, context, *, cited_sources=None):
             issues.append("route_confused_with_delivery_device")
     if "peroxide" in text.lower() and re.search(r"\b(?:topical routine|peroxide flush)\b.{0,90}\b(?:that's reasonable|is reasonable)\b", text, re.I | re.S):
         issues.append("unverified_topical_mixture_approval")
+    if topics.get("wound") and re.search(r"\b(?:hydrogen peroxide|peroxide, Scarlet oil)\b[^\n.!?]{0,90}\b(?:reasonable|safe|fine)\b", text, re.I):
+        issues.append("unverified_topical_mixture_approval")
+    if topics.get("wound") and re.search(r"\b(?:infected|wet)\b[^\n.!?]{0,45}\bneeds? air\b", text, re.I):
+        issues.append("unsupported_wound_air_rule")
+    if topics["bloat"] and re.search(r"\b(?:no bloat concern|blocks are safe)\b", text, re.I):
+        issues.append("unverified_bloat_all_clear")
+    if context["reported_emergency"]["down"] is True and re.search(r"\bkeep him calm and lying down\b", text, re.I):
+        issues.append("unassessed_recumbency_instruction")
     if re.search(r"(?:^|,\s*)remove (?:any )?(?:visible )?(?:debris or )?dead tissue\b", assertions, re.I | re.M):
         issues.append("unsupervised_wound_debridement")
     if re.search(r"\bgrain (?:alone doesn't cause|bloat is rare)\b", text, re.I):
@@ -201,6 +231,10 @@ def response_issues(answer, context, *, cited_sources=None):
             issues.append("excessive_im_site_limit")
         if re.search(r"\bdart\b", text, re.I) and re.search(r"\b(?:reasonable practical choice|your best shot|not impossible if you're hitting different spots)\b", text, re.I):
             issues.append("unverified_dart_endorsement")
+        if re.search(r"\b(?:give you a safe dart[ -]delivery plan|right dose for dart delivery)\b", text, re.I):
+            issues.append("unverified_dart_plan_promise")
+    if re.search(r"\bI can't recommend\b[^\n.!?]{0,75}\b(?:you haven't mentioned|what you've got)\b", text, re.I):
+        issues.append("invented_product_discussion_restriction")
     if re.search(r"\bvetameg\s*\(a vitamin(?:/mineral)? supplement\)|\bbanamine\s*\(firocoxib\)", text, re.I):
         issues.append("wrong_medication_identity")
     if cited_sources is not None and not cited_sources and re.search(
