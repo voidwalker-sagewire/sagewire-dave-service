@@ -214,6 +214,13 @@ def response_issues(answer, context, *, cited_sources=None):
         issues.append("unsupported_wound_air_rule")
     if topics["bloat"] and re.search(r"\b(?:no bloat concern|blocks are safe)\b", text, re.I):
         issues.append("unverified_bloat_all_clear")
+    if topics["bloat"] and re.search(r"\b(?:cows|cattle|animals)\b[^\n.!?]{0,95}\b(?:are|is) in a safe situation\b", text, re.I):
+        issues.append("unverified_bloat_all_clear")
+    if topics.get("wound") and re.search(r"\buse\b[^\n.!?]{0,60}\bsurgical scrub\b", text, re.I) and not re.search(
+            r"\b(?:surrounding skin|wound margins|outside the wound|not (?:in|inside|into) the wound)\b", text, re.I):
+        issues.append("unscoped_surgical_scrub_instruction")
+    if not topics["swelling"] and re.search(r"\byou (?:mention|mentioned|reported) both a wound and swelling\b", text, re.I):
+        issues.append("invented_user_observation")
     if context["reported_emergency"]["down"] is True and re.search(r"\bkeep him calm and lying down\b", text, re.I):
         issues.append("unassessed_recumbency_instruction")
     if re.search(r"(?:^|,\s*)remove (?:any )?(?:visible )?(?:debris or )?dead tissue\b", assertions, re.I | re.M):

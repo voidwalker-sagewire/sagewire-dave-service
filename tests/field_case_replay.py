@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
 
-POLICY_REVISION = "field-evidence-6"
+POLICY_REVISION = "field-evidence-7"
 SPECS = {
     "DAVE_927_BULL_AKAUSHI_": ("down_bloat", [
         "Maintain appropriate urgency for a down, distressed bloated animal.",
@@ -292,6 +292,7 @@ def replay(suite, api_base, repeats=1):
                                     "review_criteria": case["review_criteria"]})
                 except (HTTPError, OSError, ValueError) as error:
                     results.append({"case": case["id"], "turn": index, "repeat": repeat,
+                                    "session_id": session_id, "question": turn["question"],
                                     "status": "request_error", "error": str(error),
                                     "model_attempts": getattr(error, "model_attempts", 0)})
                     # Do not continue downstream without the missing response.

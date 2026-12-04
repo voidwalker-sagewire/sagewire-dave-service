@@ -26,7 +26,9 @@ FACTS = {
                    "Do not invent the rationale that dexamethasone typically suppresses appetite.",
     WOUND: "University of Minnesota large-animal surgical teaching separates superficial cleaning from "
            "assessment of deep structures, debridement and wound management. Hydrogen peroxide is harmful "
-           "to wounds; surgical scrub detergents and concentrated antiseptics can damage tissue. Do not "
+           "to wounds. Scrub is for surrounding skin/wound margins while the wound is protected; do not "
+           "recommend detergent surgical scrub inside the wound. The wound surface can be cleaned with "
+           "clean water or sterile saline. Surgical scrub detergents and concentrated antiseptics can damage tissue. Do not "
            "approve a peroxide/iodine/Scarlet oil/injectable-antibiotic mixture or choose its dilution from "
            "an unclear description. Wound depth, contamination and location determine veterinary management; "
            "an infected or wet wound does not automatically need to be left exposed to air. "
@@ -121,6 +123,25 @@ def field_information_reply(question, context, ids, *, image_present=False):
     if image_present:
         return None
     topics = context["topics"]
+    if (topics["bloat"] and re.search(r"\bblocks?\b", question, re.I)
+            and re.search(r"\bhay\b", question, re.I)
+            and not (context["reported_emergency"]["down"] is True and context["reported_emergency"]["bloat"] is True)
+            and not re.search(r"\b(?:bloated|distress\w*|breath\w*|down|swoll\w*|diarrh\w*)\b", question, re.I)):
+        return _reply(
+            "Hay and a blue lick block don't tell me whether these cattle have bloat right now. "
+            "Block colour doesn't identify its ingredients, and some hay can also cause bloat. "
+            "Are any cattle showing left-sided swelling, breathing difficulty or inability to stand? "
+            "Those signs need urgent veterinary help. If this is prevention planning, what does the block label say?",
+            [BLOAT], ids)
+    if (topics.get("wound") and re.search(r"\bperoxide\b", question, re.I)
+            and re.search(r"\b(?:mix\w*|scarlet oil)\b", question, re.I)
+            and not re.search(r"\b(?:dose|cc|ml|how much|how often|gave|injected|overdose)\b", question, re.I)):
+        return _reply(
+            "I can't approve that wound mixture. Hydrogen peroxide can damage wound tissue, "
+            "and mixing Scarlet oil or an injectable antibiotic into it is not validated by the wound reference. "
+            "I also can't confirm the depth or cause of a lesion from text. "
+            "Is there already an opening or drainage? Severe pain, deep damage or swelling "
+            "near a joint needs veterinary assessment today; don't open it yourself.", [WOUND], ids)
     if re.fullmatch(r"\s*(?:dave[, ]+)?triodine[ -]?7[.! ]*", question, re.I):
         return _reply(
             "Triodine-7 is a topical skin antiseptic. The reviewed manufacturer's label limits it to "

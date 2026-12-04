@@ -7,11 +7,27 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from server_case_worker import attach_reference_evidence
+from server_case_worker import attach_reference_evidence, attach_validation_diagnostics
 from rerun_server_cases import print_review_report
 
 
 class ReplayEvidenceTests(unittest.TestCase):
+    def test_failed_reply_diagnostic_matches_exact_session_and_is_never_an_answer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "validation-one.json").write_text(json.dumps({
+                "session_id": "first", "question": "same question", "raw_answer": "Rejected candidate",
+                "reason": "citation mismatch", "reference_ids": ["V1"],
+                "credential": "must not export", "system": "must not export",
+            }))
+            report = {"turns": [{"session_id": s, "question": "same question", "status": "request_error"}
+                                for s in ("first", "other")]}
+            attach_validation_diagnostics(report, directory)
+        first, other = report["turns"]
+        self.assertEqual(first["validation_diagnostic"]["raw_answer"], "Rejected candidate")
+        self.assertNotIn("validation_diagnostic", other)
+        self.assertNotIn("revised_response", first)
+        self.assertNotIn("credential", first["validation_diagnostic"])
+        self.assertNotIn("system", first["validation_diagnostic"])
     def test_reference_pool_keeps_exact_passage_and_session_mapping(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)

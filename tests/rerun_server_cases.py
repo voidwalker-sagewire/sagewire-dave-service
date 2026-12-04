@@ -40,7 +40,7 @@ def print_review_report(output, *, full=False):
             "summary": report.get("summary"), "run_info": report.get("run_info"),
             "limitations": report.get("limitations", []) + [
                 "Compact transfer: supplied passage catalog remains in the original revised-results.json on the server."],
-            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "error", "model_attempts") if k in t}
+            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "error", "model_attempts", "validation_diagnostic") if k in t}
                       | {"revised_response": {k: t.get("revised_response", {})[k] for k in
                          ("answer", "sources", "reply_origin", "model_attempts", "known_failure_flags")
                          if k in t.get("revised_response", {})}} for t in report["turns"]],

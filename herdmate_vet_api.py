@@ -93,7 +93,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-6"
+CONVERSATION_POLICY_REVISION = "field-evidence-7"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -679,11 +679,15 @@ Your style:
   facts already established. Preserve natural back-and-forth conversation.
 - Be honest about uncertainty. Do not lecture, scold, flatter, or agree with
   a treatment proposal just because the user insists it worked before.
+  Do not describe voice dictation as jumbled or claim prior recommendations
+  never happened when you only lack their record.
 
 OBSERVATIONS AND UNCERTAINTY:
 - Keep user-reported facts, retrieved animal records, possible explanations,
   and unknowns distinct. Earlier AI answers are NOT established facts.
 - A week of swelling does not mean it is unchanged; ask about the trend.
+  Do not add a swelling, duration or fever report the user never supplied,
+  including when framing a question as 'you mentioned' that finding.
   Swelling after arrival does not establish a recent arrival. Normal appetite,
   walking, or one normal temperature does not rule out infection.
 - Do not locate disease inside a joint, diagnose from local warmth, or promise
@@ -725,6 +729,8 @@ MEDICATIONS:
   safety, or veterinary approval. Never invent vet approval from silence or habit.
 - If requested use differs from the verified label, direct protocol and withdrawal
   questions to the treating veterinarian; do not authorize that use yourself.
+  Do not convert BQA guidance into an unverified blanket legal requirement
+  for written approval. Distinguish recommendations, labels and verified rules.
 - You may discuss supported treatment options the user has not named. Distinguish
   what is available on the operation from what is known to be clinically appropriate.
   Do not invent a rule limiting discussion to products already mentioned.
@@ -974,7 +980,8 @@ async def ask_vet(q: VetQuestion):
             try:
                 filename = "validation-" + datetime.now().strftime("%Y%m%dT%H%M%S%f") + ".json"
                 Path(diagnostics, filename).write_text(json.dumps({
-                    "question": q.question, "reason": reason,
+                    "question": q.question, "session_id": q.session_id, "reason": reason,
+                    "model_attempts": model_attempts,
                     "stop_reason": getattr(response, "stop_reason", None),
                     "raw_answer": raw_answer,
                     "blocks": [{"type": getattr(block, "type", None),
@@ -982,6 +989,8 @@ async def ask_vet(q: VetQuestion):
                                 "text": getattr(block, "text", None),
                                 "input": getattr(block, "input", None)} for block in getattr(response, "content", [])],
                     "reference_ids": list(reference_map),
+                    "references": [{"id": f"V{i}", "source": (meta or {}).get("source"), "passage": doc}
+                                   for i, (doc, meta) in enumerate(vet_results, 1)],
                 }, indent=2, ensure_ascii=False))
             except Exception:
                 print("DAVE could not save replay validation diagnostics", flush=True)

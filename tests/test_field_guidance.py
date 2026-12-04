@@ -50,6 +50,21 @@ class FieldGuidanceTests(unittest.TestCase):
         summary = next(doc for doc, meta in references if meta["source"] == LA200)
         self.assertIn("not proof", summary)
 
+    def test_hay_and_block_reply_checks_symptoms_instead_of_declaring_safety(self):
+        reply, _ = self.reply("They are licking blue blocks and eating dry hay.", previous="I am worried about bloat.")
+        self.assertIn("don't tell me whether", reply["answer"])
+        self.assertIn("ingredients", reply["answer"])
+        self.assertNotIn("safe situation", reply["answer"])
+        self.assertIsNone(self.reply("Bloated and breathing hard while eating hay and licking blocks.", previous="Bloat concern.")[0])
+        self.assertIsNone(self.reply("Eating hay and licking blocks.", previous="The bull is down and bloated.")[0])
+
+    def test_mixture_reference_is_not_a_dose_or_image_assessment(self):
+        reply, _ = self.reply("Can I mix peroxide and Scarlet oil on the ankle wound?")
+        self.assertIn("can't approve", reply["answer"])
+        self.assertNotIn("hoof", reply["answer"])
+        self.assertIsNone(self.reply("Can I mix peroxide and Scarlet oil on this wound?", image=True)[0])
+        self.assertIsNone(self.reply("How much LA200 in ml should I give with peroxide and Scarlet oil on the wound?")[0])
+
     def test_universal_cc_question_is_answered_as_dose_not_needle_question(self):
         reply, _ = self.reply("So is a 12 cc intramuscular dose right for every animal?")
         self.assertTrue(reply["answer"].startswith("No"))

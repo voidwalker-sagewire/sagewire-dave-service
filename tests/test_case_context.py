@@ -187,6 +187,28 @@ class ObservationContextTests(unittest.TestCase):
         self.assertNotIn("unsupported_recovery_outcome", response_issues(
             "The bull recovered.", observed))
 
+    def test_unscoped_scrub_is_not_confused_with_cleaning_surrounding_skin(self):
+        context = self.context("The bull has a fetlock laceration.")
+        self.assertIn("unscoped_surgical_scrub_instruction", response_issues(
+            "Use clean water and gentle surgical scrub if available.", context))
+        self.assertNotIn("unscoped_surgical_scrub_instruction", response_issues(
+            "Scrub is for surrounding skin, not inside the wound.", context))
+
+    def test_safe_situation_paraphrase_still_is_not_an_assessment(self):
+        context = self.context("Bloat concern, hay and blocks.")
+        self.assertIn("unverified_bloat_all_clear", response_issues(
+            "Your cattle eating dry hay are in a safe situation right now.", context))
+        self.assertNotIn("unverified_bloat_all_clear", response_issues(
+            "The diet description cannot establish the current condition.", context))
+
+    def test_question_cannot_claim_user_reported_swelling_when_not_reported(self):
+        context = self.context("A bull has a laceration above the hoof.")
+        self.assertIn("invented_user_observation", response_issues(
+            "You mention both a wound and swelling; which came first?", context))
+        observed = self.context("A bull has a swollen fetlock and a cut.")
+        self.assertNotIn("invented_user_observation", response_issues(
+            "You mention both a wound and swelling; which came first?", observed))
+
 
 if __name__ == "__main__":
     unittest.main()

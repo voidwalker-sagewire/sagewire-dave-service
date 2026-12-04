@@ -108,7 +108,7 @@ class AskEndpointTests(unittest.TestCase):
              patch.object(api, "save_to_memory") as save, \
              patch.object(api.claude.messages, "create", return_value=bad) as model:
             result = asyncio.run(api.ask_vet(api.VetQuestion(
-                question="A bull has a hoof abscess; peroxide and Scarlet oil?")))
+                question="A bull has a hoof abscess; how should I clean the wound?")))
         self.assertEqual(model.call_count, 2)
         self.assertEqual(result.reply_origin, "guarded_reference")
         self.assertIn("can't approve", result.answer)
@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-6")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-7")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):

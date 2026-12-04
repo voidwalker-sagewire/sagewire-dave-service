@@ -1,51 +1,59 @@
-# Field evidence and conversation — field-evidence-6
+# Field evidence and conversation — field-evidence-7
 
-Status: draft; production unchanged. New live-provider replay pending.
+Status: draft; production unchanged. Citation failure diagnosis outstanding.
 
-## Prior live replay
+## Latest live replay
 
-The user-reported December 4 UTC replay (December 3 evening Eastern) returned
-52 accepted replies, zero request errors, one format-repair flag and 39 model
-attempts across eight cases. All 52 reply records were parsed for review. The
-full transferred gzip CRC and complete supplied-passage catalog were not
-independently verified in this review; do not claim source-hash verification.
+The December 4 morning field-evidence-6 replay produced 48 accepted replies and
+one request error across 49 attempted turns. Pinkeye-pressure turn 14 failed
+its citation contract after both model attempts; turns 15–17 were not reached.
+The one accepted flagged turn was ankle-wound turn 2: a wound-air rule was
+repaired. It was not the request error. All eight cases were started, not all
+52 turns completed. Clinical passes remain unassigned.
 
-The normal-temperature classification, systemic pinkeye discussion, universal
-cc-dose answer and distinct injection-site follow-ups improved. Remaining
-failures include an unsupported feeding trial for a wasting bull with diarrhea,
-false steroid-appetite rationale, wound mixture/air advice, bloat reassurance,
-an invented recovery outcome and promises to authorize a dart plan. A clean
-request count is not a clinical pass.
+The complete compact packet passed gzip CRC/JSON validation; all seven source
+hashes matched the tested commit a2cd758928cd4dcf103a19941e4f8afbac3f5ceb.
+The compact packet excludes the full supplied-passage catalog; reviewing actual
+answers and selected primary references is not a complete semantic evidence audit.
+
+Thin-bull triage now consistently calls for veterinary assessment today, without
+a replacement ration/waiting experiment or false steroid-appetite rationale.
+Systemic pinkeye facts, neck/site-volume distinctions and the universal cc-dose
+answer remain improved. Remaining problems include feed/block safety reassurance,
+unscoped surgical scrub, invented swelling history, repetitive questions and an
+unsupported blanket written-approval requirement in the pressure conversation.
+The final pressure turns remain untested.
 
 ## Candidate changes
 
-- Add reviewed bovine dexamethasone and university large-animal wound references.
-  Do not infer ketosis or treatment suitability from a general label fact.
-- Strengthen triage and medication instructions: no days-long feeding experiment
-  for a thin, low-energy animal with diarrhea; no invented deworming explanation;
-  no assumed recovery, routine appetite-suppression rationale, generic repeat
-  schedules or dose templates for an unverified bottle.
-- Extend narrow guards for these observed statements, unverified peroxide
-  approval, wound-air rules, feed/block all-clears and safe-dart-plan promises.
-  Drug options can be discussed without pretending the operation has them.
-- Preserve the single shared format/content repair budget and strict citations.
-  Repeated failures use bounded cited fallback replies; no unvalidated response
-  becomes memory. These checks are patterns, not a medical semantic validator.
-- Default mobile transfer now sends a compact answer packet. Full answers,
-  sources, origins, flags and errors are retained; the exact supplied passage
-  catalog stays in the original server report. --full-report includes that
-  catalog when needed. The original file is never overwritten by transfer.
+- Narrow reference replies answer hay/block risk and peroxide-mixture questions
+  without declaring current health, identifying block ingredients by colour,
+  assessing missing photos, calculating doses or overriding an established
+  down/bloated emergency. More involved questions retain the model path.
+- Clarify surrounding-skin scrub versus wound surface cleaning. Extend narrow
+  checks for the observed safe-situation paraphrase, unscoped scrub and a false
+  attribution of swelling to the user. Retain uncertainty and user-only provenance.
+- Avoid scolding dictated speech or converting BQA recommendations into an
+  unverified legal mandate. Actual drug/animal/protocol restrictions still apply.
+- Preserve the strict citation parser and shared two-call maximum unchanged.
+  Do not infer or strip mismatched citations to manufacture a successful answer.
+  The actual rejected turn-14 output must be inspected before changing this path.
+- Error rows now retain question/session identity. Private validation diagnostics
+  retain the supplied reference evidence and exact request identity. Replay
+  attaches only explicitly allowed rejection fields to the matching failed turn;
+  rejected text is never a revised_response or conversation memory. Compact
+  transfers retain this failure diagnostic for future debugging.
 
 ## Validation
 
-107 local tests pass, including endpoint failure/repair orchestration and
-positive/negative cases for the new guards. Python compilation and whitespace
-checks pass. Provider, Sheets and vector dependencies are stubbed in endpoint
-tests. Private observed replies were also fed back as fault candidates, not
-newly generated model answers; those results are not clinical pass rates.
+113 local tests pass; compilation and whitespace checks pass. Tests include
+positive/negative symptom/card routing, preservation of an existing emergency,
+source-scoped cleanup advice, invented observations and diagnostic matching by
+both session and question. Provider/Sheets/vector dependencies are stubbed.
 
-A new live replay and independent veterinary review remain outstanding. Check
-triage, topical/wound care, exact-product use, handling constraints, and semantic
-support from cited passages. Do not merge or deploy based only on a request
-count, a negative rule screen or valid source IDs. Private cases and outputs
-remain excluded from this public repository.
+This candidate has not had a new live-provider replay. Pattern checks are not
+medical semantic validation. Independent veterinary review and new phrasing
+coverage remain required. Keep this PR draft and production unchanged. First
+inspect the stopped prior run's private validation diagnostic; no provider call
+or new full replay is necessary for that step. Private cases/results stay out
+of this public repository.

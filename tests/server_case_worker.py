@@ -32,6 +32,26 @@ def attach_reference_evidence(report, output):
     report["reference_catalog"] = catalog
 
 
+def attach_validation_diagnostics(report, output):
+    """Keep rejected output private and tied to the exact failed request.
+
+    Never attach it as a revised_response or include credentials/system prompts.
+    """
+    traces = {}
+    for path in sorted(Path(output).glob("validation-*.json")):
+        trace = json.loads(path.read_text())
+        key = (trace.get("session_id"), trace.get("question"))
+        if all(isinstance(value, str) and value for value in key):
+            traces[key] = trace
+    for turn in report["turns"]:
+        if turn.get("status") != "request_error":
+            continue
+        trace = traces.get((turn.get("session_id"), turn.get("question")))
+        if trace:
+            turn["validation_diagnostic"] = {key: trace[key] for key in
+                ("reason", "stop_reason", "raw_answer", "reference_ids", "model_attempts") if key in trace}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repeats", type=int, default=1)
@@ -83,6 +103,7 @@ def main():
         field_case_replay.request_json = progress_request
         report = field_case_replay.replay(suite, "http://127.0.0.1:5005", args.repeats)
         attach_reference_evidence(report, output)
+        attach_validation_diagnostics(report, output)
         report["run_info"] = json.loads((output / "run-info.json").read_text())
         (output / "revised-results.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
         print("REPLAY FINISHED: " + json.dumps(report["summary"]), flush=True)

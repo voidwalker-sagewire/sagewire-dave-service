@@ -79,6 +79,8 @@ Old answer two.
             report = replay.replay(self.suite(), "http://127.0.0.1:5006")
         self.assertEqual(request.call_count, 2)
         self.assertEqual(report["summary"]["errors"], 1)
+        self.assertTrue(report["turns"][0]["question"])
+        self.assertTrue(report["turns"][0]["session_id"])
 
     def test_product_lookup_only_replay_does_not_claim_a_new_model_test(self):
         def request(url, payload=None):
