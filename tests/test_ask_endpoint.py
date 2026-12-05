@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-7")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-8")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -212,6 +212,29 @@ class AskEndpointTests(unittest.TestCase):
         self.assertEqual(result.reply_origin, "model_repaired")
         self.assertIn("response_format_repair", result.known_failure_flags)
         self.assertEqual(save.call_args.kwargs["answer"], second.content[0].input["answer"])
+
+    def test_observed_numeric_citations_repair_to_native_paragraph_contract(self):
+        first = self.tool_response("A reference fact [1].", ["V1"])
+        second = types.SimpleNamespace(stop_reason="tool_use", content=[types.SimpleNamespace(
+            type="tool_use", name="submit_field_reply", input={"parts": [
+                {"text": "A reference fact.", "source_ids": ["V1"]}]})])
+        with patch.object(api, "search_knowledge", return_value=[("Reference", {"source": "reference"})]), \
+             patch.object(api, "search_memory", return_value=[]), patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", side_effect=[first, second]) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question="A general question.")))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.answer, "A reference fact. [1]")
+        self.assertEqual(result.sources, ["reference"])
+        self.assertEqual(save.call_args.kwargs["answer"], result.answer)
+
+    def test_native_paragraph_contract_succeeds_on_first_attempt(self):
+        result, _, _, _, model = self.run_ask({"question": "A general question.",
+            "conversation_history": [{"role": "user", "content": "Earlier question"},
+                                     {"role": "assistant", "content": "Earlier fact [1]"}]},
+            {"parts": [{"text": "Which detail?", "source_ids": []}]})
+        self.assertEqual(result.model_attempts, 1)
+        self.assertEqual(result.answer, "Which detail?")
+        self.assertEqual(model.kwargs["messages"][1]["content"], "Earlier fact")
 
     def test_format_repair_and_content_failure_share_single_retry_budget(self):
         first = self.tool_response("A claim [V1].")

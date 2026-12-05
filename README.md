@@ -115,7 +115,7 @@ access to the intended veterinary corpus and model credential. Do not point it
 at a writable production memory collection: use a separate Chroma data copy.
 The replay uses no animal sheet or real user identity, which disables memory
 read/write under the revised policy. It refuses known production URLs and
-checks `conversation_policy_revision=field-evidence-7` before sending questions.
+checks `conversation_policy_revision=field-evidence-8` before sending questions.
 
 Each conversation starts fresh and uses the **newly generated** answers as its
 history. Old AI answers are retained only for side-by-side review. Repeated runs

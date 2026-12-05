@@ -13,19 +13,23 @@ def reply_tool(reference_ids):
     if reference_ids:
         items["enum"] = list(reference_ids)
     source_ids = {"type": "array", "items": items,
-                  "description": "Exactly the supplied passage IDs cited inline in answer, or [] if none apply."}
+                  "description": "Supplied passage IDs supporting this paragraph; [] for an uncited clarification."}
     if not reference_ids:
         source_ids["maxItems"] = 0
     return {
         "name": REPLY_TOOL_NAME,
-        "description": "Submit DAVE's user-facing field reply and the passage IDs supporting its inline citations. This submits a reply, not a treatment action.",
+        "description": "Submit reply paragraphs and their supporting passage IDs. The server adds citations. This submits text, not a treatment action.",
         "input_schema": {
             "type": "object", "additionalProperties": False,
             "properties": {
-                "answer": {"type": "string", "description": "The natural conversational reply. Cite relevant provided passages inline as [V1], etc. Ask a concise clarification when needed."},
-                "source_ids": source_ids,
+                "parts": {"type": "array", "minItems": 1, "maxItems": 12,
+                          "items": {"type": "object", "additionalProperties": False,
+                                    "properties": {
+                                        "text": {"type": "string", "description": "A concise paragraph, with Markdown allowed. Do not write inline citation markers or numbers; the server inserts them."},
+                                        "source_ids": source_ids},
+                                    "required": ["text", "source_ids"]}},
             },
-            "required": ["answer", "source_ids"],
+            "required": ["parts"],
         },
     }
 
@@ -40,7 +44,42 @@ def extract_reply_input(response):
     payload = getattr(calls[0], "input", None)
     if not isinstance(payload, dict):
         raise ValueError("The reply tool input must be an object")
+    if "parts" in payload:
+        if set(payload) != {"parts"} or not isinstance(payload["parts"], list) or not 1 <= len(payload["parts"]) <= 12:
+            raise ValueError("The reply needs 1–12 structured paragraphs")
+        paragraphs, selected = [], []
+        for part in payload["parts"]:
+            if not isinstance(part, dict) or set(part) != {"text", "source_ids"}:
+                raise ValueError("Each reply paragraph needs text and source_ids")
+            text, ids = part["text"], part["source_ids"]
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("Reply paragraph text is missing")
+            if not isinstance(ids, list) or any(not isinstance(s, str) or not re.fullmatch(r"V[1-9]\d*", s) for s in ids):
+                raise ValueError("Reply paragraph source_ids must be passage IDs")
+            if re.search(r"\[(?:V?\d+)(?:\s*[,–-]\s*V?\d+)*\]", text):
+                raise ValueError("Reply paragraph text must not contain citation markers; use source_ids")
+            ids = list(dict.fromkeys(ids))
+            paragraphs.append(text.strip() + (" " + " ".join(f"[{s}]" for s in ids) if ids else ""))
+            selected.extend(ids)
+        # Build both representations from one explicit selection. The existing
+        # parser still rejects IDs absent from the supplied reference map.
+        payload = {"answer": "\n\n".join(paragraphs), "source_ids": list(dict.fromkeys(selected))}
     return json.dumps(payload, ensure_ascii=False)
+
+
+def model_history(history):
+    """Old citations have turn-local meanings; never recycle them as evidence.
+
+    Transform a copy for the provider, preserving user text and stored/UI history.
+    """
+    result = []
+    for message in history:
+        content = message["content"]
+        if message["role"] == "assistant":
+            content = re.sub(r"\[(?:V?\d+)(?:\s*[,–-]\s*V?\d+)*\]", "", content).strip()
+        if content:
+            result.append({"role": message["role"], "content": content})
+    return result
 
 
 def clean_history(history):

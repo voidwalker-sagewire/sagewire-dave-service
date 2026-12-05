@@ -125,7 +125,7 @@ def medication_instructions(keys):
         f"Names found in user messages: {names}. These are references to products, not proof they were given together.\n"
         "Use the reviewed label identities below instead of earlier AI product claims. "
         "Preserve a clearly spelled/corrected name through short follow-ups. An uncertain later dictation "
-        "may refer to an earlier named product; ask a brief confirmation rather than denying it exists. "
+        "may refer to an earlier named product; ask a brief confirmation rather than denying it exists. A short statement of past use can be complete despite noisy dictation. When the user previously corrected a product name, ask whether they mean that product rather than repeatedly demanding they finish the sentence. Past use does not confirm the current bottle or authorize treatment. "
         "Do not silently identify a different bottle from a similar-sounding name. "
         "Answer general ingredient/use questions from these references without demanding a weight or dose label. "
         "Individual treatment, timing, combinations, route, dose, site limits and withdrawal decisions still "

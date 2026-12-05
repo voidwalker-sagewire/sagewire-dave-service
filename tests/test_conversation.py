@@ -5,15 +5,15 @@ import types
 from dave_conversation import (
     clean_history, filter_memories, knowledge_query, memory_scope,
     parse_grounded_answer,
-    reply_tool, extract_reply_input,
+    reply_tool, extract_reply_input, model_history,
 )
 
 
 class ConversationTests(unittest.TestCase):
     def test_reply_tool_limits_source_ids_and_handles_no_references(self):
         schema = reply_tool(["V1", "V2"])["input_schema"]
-        self.assertEqual(schema["properties"]["source_ids"]["items"]["enum"], ["V1", "V2"])
-        no_sources = reply_tool([])["input_schema"]["properties"]["source_ids"]
+        self.assertEqual(schema["properties"]["parts"]["items"]["properties"]["source_ids"]["items"]["enum"], ["V1", "V2"])
+        no_sources = reply_tool([])["input_schema"]["properties"]["parts"]["items"]["properties"]["source_ids"]
         self.assertEqual(no_sources["maxItems"], 0)
         self.assertNotIn("enum", no_sources["items"])
 
@@ -24,6 +24,51 @@ class ConversationTests(unittest.TestCase):
             types.SimpleNamespace(type="tool_use", name="submit_field_reply", input=payload),
         ])
         self.assertEqual(json.loads(extract_reply_input(response)), payload)
+
+    @staticmethod
+    def parts_response(parts):
+        return types.SimpleNamespace(stop_reason="tool_use", content=[
+            types.SimpleNamespace(type="tool_use", name="submit_field_reply", input={"parts": parts})])
+
+    def test_paragraph_sources_render_in_order_and_deduplicate_urls(self):
+        response = self.parts_response([
+            {"text": "First fact.", "source_ids": ["V4", "V1", "V4"]},
+            {"text": "Second fact.", "source_ids": ["V2"]},
+            {"text": "What changed?", "source_ids": []},
+        ])
+        answer, sources, _ = parse_grounded_answer(extract_reply_input(response),
+                                                  {"V4": "four", "V1": "one", "V2": "four"})
+        self.assertEqual(answer, "First fact. [1] [2]\n\nSecond fact. [1]\n\nWhat changed?")
+        self.assertEqual(sources, ["four", "one"])
+
+    def test_paragraphs_reject_ambiguous_markers_and_malformed_selections(self):
+        invalid = [[], [{"text": " ", "source_ids": []}],
+                   [{"text": "Fact [1]", "source_ids": ["V4"]}],
+                   [{"text": "Fact [V4]", "source_ids": ["V4"]}],
+                   [{"text": "Fact", "source_ids": "V4"}],
+                   [{"text": "Fact", "source_ids": [1]}],
+                   [{"text": "Fact", "source_ids": [], "extra": True}],
+                   [{"text": "Fact", "source_ids": []}] * 13]
+        for parts in invalid:
+            with self.subTest(parts=parts), self.assertRaises(ValueError):
+                extract_reply_input(self.parts_response(parts))
+        with self.assertRaises(ValueError):
+            parse_grounded_answer(extract_reply_input(self.parts_response([
+                {"text": "Fact", "source_ids": ["V99"]}])), {"V1": "one"})
+
+    def test_observed_display_numbers_are_never_guessed_as_passage_ids(self):
+        raw = json.dumps({"answer": "First [1]. Second [2].", "source_ids": ["V1", "V4"]})
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            parse_grounded_answer(raw, {"V1": "one", "V4": "four"})
+
+    def test_model_history_removes_turn_local_citations_only_from_assistant_copy(self):
+        history = [{"role": "user", "content": "Label [1], 10 mL."},
+                   {"role": "assistant", "content": "Fact [1] and [V4]. 10 mL."}]
+        original = json.loads(json.dumps(history))
+        result = model_history(history)
+        self.assertEqual(result[0], history[0])
+        self.assertEqual(result[1]["content"], "Fact  and . 10 mL.")
+        self.assertEqual(history, original)
 
     def test_truncated_or_wrong_tool_output_is_rejected(self):
         block = types.SimpleNamespace(type="tool_use", name="submit_field_reply", input={"answer": "x", "source_ids": []})

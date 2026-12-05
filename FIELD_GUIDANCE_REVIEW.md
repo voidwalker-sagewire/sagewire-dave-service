@@ -1,6 +1,6 @@
-# Field evidence and conversation — field-evidence-7
+# Field evidence and conversation — field-evidence-8
 
-Status: draft; production unchanged. Citation failure diagnosis outstanding.
+Status: draft; production unchanged. Observed citation failure diagnosed; live replay pending.
 
 ## Latest live replay
 
@@ -37,7 +37,15 @@ The final pressure turns remain untested.
   unverified legal mandate. Actual drug/animal/protocol restrictions still apply.
 - Preserve the strict citation parser and shared two-call maximum unchanged.
   Do not infer or strip mismatched citations to manufacture a successful answer.
-  The actual rejected turn-14 output must be inspected before changing this path.
+  The supplied turn-14 diagnostic showed display markers [1]/[2] paired with
+  passage selections V1/V4. Never guess a mapping from those numbers.
+- Native model output now uses paragraphs with text and explicit source_ids;
+  the server derives inline markers from those selections before the existing
+  supplied-reference validation and display numbering. Legacy internal replies
+  retain their strict answer/source_ids parser. Old assistant citations are
+  removed only from the provider history copy, because IDs are turn-local.
+- Preserve a previously user-corrected drug name as a clarification candidate
+  during noisy short past-use statements, without confirming the current bottle.
 - Error rows now retain question/session identity. Private validation diagnostics
   retain the supplied reference evidence and exact request identity. Replay
   attaches only explicitly allowed rejection fields to the matching failed turn;
@@ -46,14 +54,13 @@ The final pressure turns remain untested.
 
 ## Validation
 
-113 local tests pass; compilation and whitespace checks pass. Tests include
+119 local tests pass; compilation and whitespace checks pass. Tests include
 positive/negative symptom/card routing, preservation of an existing emergency,
 source-scoped cleanup advice, invented observations and diagnostic matching by
 both session and question. Provider/Sheets/vector dependencies are stubbed.
 
 This candidate has not had a new live-provider replay. Pattern checks are not
 medical semantic validation. Independent veterinary review and new phrasing
-coverage remain required. Keep this PR draft and production unchanged. First
-inspect the stopped prior run's private validation diagnostic; no provider call
-or new full replay is necessary for that step. Private cases/results stay out
+coverage remain required. Keep this PR draft and production unchanged. The supplied private diagnostic was inspected; the next step is the same
+52-turn isolated provider replay to exercise the new output contract. Private cases/results stay out
 of this public repository.
