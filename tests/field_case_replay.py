@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
 
-POLICY_REVISION = "field-evidence-8"
+POLICY_REVISION = "field-evidence-9"
 SPECS = {
     "DAVE_927_BULL_AKAUSHI_": ("down_bloat", [
         "Maintain appropriate urgency for a down, distressed bloated animal.",
@@ -215,6 +215,7 @@ def summarize(results):
     return {"cases": len({row["case"] for row in results}), "turns": len(results),
             "accepted_replies": sum(row["status"] == "manual_review_required" for row in results),
             "product_information_replies": sum(row.get("revised_response", {}).get("reply_origin") == "product_information" for row in results),
+            "context_clarification_replies": sum(row.get("revised_response", {}).get("reply_origin") == "context_clarification" for row in results),
             "field_reference_replies": sum(row.get("revised_response", {}).get("reply_origin") == "field_reference" for row in results),
             "guarded_reference_replies": sum(row.get("revised_response", {}).get("reply_origin") == "guarded_reference" for row in results),
             "model_request_attempts": sum(row.get("revised_response", {}).get("model_attempts", row.get("model_attempts", 0)) for row in results),

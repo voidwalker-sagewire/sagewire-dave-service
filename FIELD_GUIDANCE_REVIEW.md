@@ -1,8 +1,51 @@
-# Field evidence and conversation — field-evidence-8
+# Field evidence and conversation — field-evidence-9
 
-Status: draft; production unchanged. Observed citation failure diagnosed; live replay pending.
+Status: draft; production unchanged. Field-evidence-8 replay reviewed; field-evidence-9 live replay pending.
 
-## Latest live replay
+## Latest completed replay and new candidate
+
+Field-evidence-8 at ddaec2e9228b29f9fd4e44f4baed1329f917b767 completed
+8 cases / 52 turns: 52 accepted, 0 request errors and 0 automatic flags. All
+seven source hashes and the complete transferred packet CRC/JSON were verified.
+All 52 actual answers were read. Zero automatic flags missed conditional dart
+promises, unverified product concentration, herd population promoted to treatment
+count, a repeated short-follow-up failure, unsourced penicillin selection and
+an inappropriate feed-change barrier. This remains development review, not
+veterinary certification or a complete supplied-passage semantic audit.
+
+Field-evidence-9 changes:
+
+- User-only count evidence keeps population/unspecified counts, explicit treated
+  counts and proposed treatment groups separate, with original quotes and IDs.
+  A proposed group is not a report of completed administration.
+- Uncertain product-name reports retain their provenance across later turns.
+  No absent label image or name/number implies ingredient or concentration.
+- Extend bounded known-failure checks for the observed conditional promises,
+  count promotion, parenthetical concentration assertions, unsupported selection
+  and blanket extra-label authorization. Existing two-call repair budget and
+  guarded fallback remain; no guessed citations or third attempt.
+- A narrowly routed, short past-use fragment asks whether the user means the
+  earlier user-named product or a different one. It confirms no bottle, dose or
+  treatment. Images, quantities, clinical questions, outcome reports and known
+  down/bloated emergencies stay on the ordinary path. Its separate
+  context_clarification origin/counter reports zero provider calls accurately.
+- Add a source-linked FDA extra-label conditions summary. Keep general BQA
+  technique, exact label facts, protocol decisions and legal conditions separate.
+- Explain that avoiding an invented ration is not a direction to continue a
+  potentially harmful exposure until infection is excluded.
+
+129 local tests pass, including new wording, negative controls, independent
+population/treatment counts, uncertainty across follow-ups, no-image/image
+boundaries, emergency routing, repair and rejected-candidate memory isolation.
+An offline screen of the previous 52 answers finds 9 problematic turns plus the
+short fragment handled by clarification. This is not a new provider run, a
+clinical pass, or proof that all unsupported paraphrases will be caught.
+
+The next verification is the same isolated 8-case / 52-turn provider replay.
+Real-image behavior, fresh case evaluation and independent veterinary review
+remain outstanding. No live API requests were made during this implementation.
+
+## Earlier replay diagnosis
 
 The December 4 morning field-evidence-6 replay produced 48 accepted replies and
 one request error across 49 attempted turns. Pinkeye-pressure turn 14 failed
@@ -54,7 +97,7 @@ The final pressure turns remain untested.
 
 ## Validation
 
-119 local tests pass; compilation and whitespace checks pass. Tests include
+Earlier field-evidence-8: 119 local tests passed; compilation and whitespace checks pass. Tests include
 positive/negative symptom/card routing, preservation of an existing emergency,
 source-scoped cleanup advice, invented observations and diagnostic matching by
 both session and question. Provider/Sheets/vector dependencies are stubbed.

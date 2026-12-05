@@ -16,8 +16,15 @@ TRIODINE = "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=e64d9
 ADULT_ENTERIC = "https://www.woah.org/en/disease/paratuberculosis/"
 DEXAMETHASONE = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8dfbf5a4-bce7-4d53-847f-2317eefe2141"
 WOUND = "https://open.lib.umn.edu/largeanimalsurgery/chapter/acute-wound-management/"
+EXTRALABEL = "https://www.fda.gov/animal-veterinary/resources-you/ins-and-outs-extra-label-drug-use-animals-resource-veterinarians"
 
 FACTS = {
+    EXTRALABEL: "FDA permits certain extra-label uses under specified conditions, on a lawful veterinarian "
+                "order within a valid veterinarian-client-patient relationship. Food-animal uses have "
+                "additional diagnosis, identification, records and scientifically supported withdrawal "
+                "requirements, and some extra-label uses are prohibited. General vet oversight or "
+                "a product label alone does not establish that an individual proposed protocol meets "
+                "those conditions. This assistant cannot certify its legality or authorize a regimen.",
     DEXAMETHASONE: "This reviewed bovine/equine dexamethasone injection label describes anti-inflammatory "
                    "and specific supportive uses, including primary bovine ketosis. It describes improved "
                    "appetite in that ketosis context, not a general appetite-suppression effect. This does "
@@ -100,6 +107,8 @@ def field_references(context):
         urls.append(LA200)
     if topics.get("pinkeye"):
         urls.extend(url for url in (LA200, PLAIN_DRAXXIN) if url not in urls)
+    if topics.get("pinkeye") or re.search(r"\b(?:off[ -]label|extra[ -]?label)\b", text, re.I):
+        urls.append(EXTRALABEL)
     if topics["temperature"]:
         urls.append(TEMPERATURE)
     if re.search(r"\btriodine[ -]?7\b", text, re.I):

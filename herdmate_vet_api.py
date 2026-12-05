@@ -51,7 +51,7 @@ from dave_conversation import (
 )
 from dave_medications import (
     medication_context, medication_references, medication_instructions,
-    product_information_reply,
+    product_information_reply, past_use_clarification,
 )
 from dave_case_context import build_case_context, case_context_instructions, response_issues
 from dave_field_guidance import field_references, field_information_reply, guarded_fallback
@@ -93,7 +93,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-8"
+CONVERSATION_POLICY_REVISION = "field-evidence-9"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -808,6 +808,11 @@ async def ask_vet(q: VetQuestion):
         history=q.conversation_history,
     )
     reply_origin = "product_information" if information_reply else "model"
+    if not information_reply:
+        information_reply = past_use_clarification(
+            q.question, q.conversation_history, case_context, image_present=bool(q.image_base64))
+        if information_reply:
+            reply_origin = "context_clarification"
     checked_references = medication_results + field_references(case_context)
     checked_source_ids = {(meta or {}).get("source"): f"V{i}"
                           for i, (_, meta) in enumerate(checked_references, 1)}
@@ -931,7 +936,7 @@ async def ask_vet(q: VetQuestion):
             answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
             reply_origin = "model_repaired"
         if not information_reply:
-            issues = response_issues(answer, case_context, cited_sources=sources)
+            issues = response_issues(answer, case_context, cited_sources=sources, image_present=bool(q.image_base64))
             known_failure_flags.extend(issues)
             if issues:
                 # One bounded repair for observed failure classes. The rejected
@@ -951,7 +956,7 @@ async def ask_vet(q: VetQuestion):
                     )
                     repaired_raw = extract_reply_input(repaired)
                     repaired_answer, repaired_sources, repaired_details = parse_grounded_answer(repaired_raw, reference_map)
-                    remaining = response_issues(repaired_answer, case_context, cited_sources=repaired_sources)
+                    remaining = response_issues(repaired_answer, case_context, cited_sources=repaired_sources, image_present=bool(q.image_base64))
                     known_failure_flags.extend(remaining)
                     if remaining:
                         raise ValueError("Known failure remained after repair")

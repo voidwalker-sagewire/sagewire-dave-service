@@ -116,6 +116,36 @@ def medication_references(keys):
             for key in keys]
 
 
+def past_use_clarification(question, history, context, *, image_present=False):
+    """Resolve only a short past-use fragment, never a new treatment question.
+
+    No product is identified from noisy wording. Names come exclusively from
+    earlier user turns, and the response explicitly asks whether they apply.
+    """
+    if (image_present or len(question.split()) > 12
+            or context["reported_emergency"]["down"] is True
+            or context["reported_emergency"]["bloat"] is True):
+        return None
+    normalized = question.lower().replace("’", "'").strip()
+    if not re.match(r"^(?:we(?:'ve| have)|i(?:'ve| have))\s+used\b", normalized):
+        return None
+    if re.search(r"\d|[?]|\b(?:dose|how|can|should|give|again|worked|better|overnight|years|days|"
+                 r"sick|down|bloat\w*|breath\w*|bleed\w*|pain|diarrh\w*|cough\w*)\b", normalized):
+        return None
+    # A known current product or a complete clinical report belongs on the
+    # ordinary path. This branch clarifies the reference of a fragment only.
+    if named_products(question):
+        return None
+    keys = medication_context("", history)
+    if not keys:
+        return None
+    names = ", ".join(BY_KEY[key].name for key in keys)
+    return {"answer": (
+        f"You're reporting past use. Do you mean {names}, which you named earlier, or a different product? "
+        "I haven't confirmed the current bottle or a new treatment plan."
+    ), "source_ids": []}
+
+
 def medication_instructions(keys):
     if not keys:
         return ""

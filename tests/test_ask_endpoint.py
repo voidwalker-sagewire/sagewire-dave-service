@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-8")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-9")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -235,6 +235,43 @@ class AskEndpointTests(unittest.TestCase):
         self.assertEqual(result.model_attempts, 1)
         self.assertEqual(result.answer, "Which detail?")
         self.assertEqual(model.kwargs["messages"][1]["content"], "Earlier fact")
+
+    def test_short_past_use_clarification_keeps_user_product_and_skips_provider(self):
+        result, search, _, _, model = self.run_ask({"question": "we've used Jackson please",
+            "conversation_history": [{"role": "user", "content": "Draxxin KP"}]},
+            {"parts": [{"text": "Bad answer must not be used", "source_ids": []}]})
+        self.assertIsNone(search)
+        self.assertIsNone(model)
+        self.assertEqual(result.reply_origin, "context_clarification")
+        self.assertEqual(result.model_attempts, 0)
+        self.assertIn("or a different product", result.answer)
+
+    def test_dart_promise_is_repaired_and_failed_repair_is_not_saved(self):
+        bad = self.tool_response("Before I can suggest a dart-safe protocol, I need the bottle.")
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", return_value=bad) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question="Pinkeye by dart delivery.")))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        self.assertIn("unverified_treatment_promise", result.known_failure_flags)
+        self.assertNotIn("Before I can", result.answer)
+        self.assertEqual(save.call_args.kwargs["answer"], result.answer)
+        self.assertNotIn(bad.content[0].input["answer"], str(save.call_args))
+
+    def test_herd_count_repair_preserves_original_user_context(self):
+        first = self.tool_response("You are treating 875 cows.")
+        second = self.tool_response("You have 875 cows in the field. How many have eye symptoms?")
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", side_effect=[first, second]) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question="What next?",
+                conversation_history=[{"role": "user", "content": "I have 875 cows in the field."}])))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.reply_origin, "model_repaired")
+        self.assertIn("population_count_became_treatment_count", result.known_failure_flags)
+        self.assertIn('"scope": "population_or_unspecified"', model.call_args.kwargs["system"])
+        self.assertEqual(save.call_args.kwargs["answer"], result.answer)
 
     def test_format_repair_and_content_failure_share_single_retry_budget(self):
         first = self.tool_response("A claim [V1].")
