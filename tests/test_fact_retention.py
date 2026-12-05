@@ -80,7 +80,7 @@ class FactRetentionTests(unittest.TestCase):
             self.assertIn("or a different product", reply["answer"])
             self.assertNotIn("Banamine", reply["answer"])
             self.assertEqual(reply["source_ids"], [])
-        for question in ("we've used it and he is down", "we've used it can I give it again?",
+        for question in ("we've used it and he is weak", "we've used it and he is down", "we've used it can I give it again?",
                          "we've used 10 cc", "we've used it and it worked overnight", "we've used Draxxin KP"):
             self.assertIsNone(past_use_clarification(question, history, build_case_context(question, history)))
         self.assertIsNone(past_use_clarification("we've used that", history,

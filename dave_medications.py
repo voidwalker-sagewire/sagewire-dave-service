@@ -130,7 +130,8 @@ def past_use_clarification(question, history, context, *, image_present=False):
     if not re.match(r"^(?:we(?:'ve| have)|i(?:'ve| have))\s+used\b", normalized):
         return None
     if re.search(r"\d|[?]|\b(?:dose|how|can|should|give|again|worked|better|overnight|years|days|"
-                 r"sick|down|bloat\w*|breath\w*|bleed\w*|pain|diarrh\w*|cough\w*)\b", normalized):
+                 r"sick|down|bloat\w*|breath\w*|bleed\w*|pain|diarrh\w*|cough\w*|and|but|because|"
+                 r"not|now|still|fever|weak|worse|hurt\w*|reaction|collaps\w*|swell\w*)\b", normalized):
         return None
     # A known current product or a complete clinical report belongs on the
     # ordinary path. This branch clarifies the reference of a fragment only.
