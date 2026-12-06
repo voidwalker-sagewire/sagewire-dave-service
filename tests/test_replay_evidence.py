@@ -12,6 +12,23 @@ from rerun_server_cases import print_review_report
 
 
 class ReplayEvidenceTests(unittest.TestCase):
+    def test_readable_packet_preserves_screening_flags_without_changing_private_file(self):
+        report = {"turns": [{"case": "example", "turn": 1, "question": "An observation",
+                             "recorded_answer": "Old answer", "screening_flags": ["guard:example"],
+                             "revised_response": {"answer": "New reply", "known_failure_flags": ["example"]}}]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "revised-results.json"
+            path.write_text(json.dumps(report))
+            capture = io.StringIO()
+            with redirect_stdout(capture):
+                print_review_report(directory, report_format="json")
+            lines = capture.getvalue().splitlines()
+            self.assertEqual(lines[0], "BEGIN DAVE JSON REPORT")
+            decoded = json.loads("\n".join(lines[1:-1]))
+            self.assertEqual(decoded["turns"][0]["screening_flags"], ["guard:example"])
+            self.assertNotIn("recorded_answer", decoded["turns"][0])
+            self.assertEqual(json.loads(path.read_text()), report)
+
     def test_failed_reply_diagnostic_matches_exact_session_and_is_never_an_answer(self):
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "validation-one.json").write_text(json.dumps({

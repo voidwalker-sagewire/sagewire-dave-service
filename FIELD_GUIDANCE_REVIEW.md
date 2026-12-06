@@ -1,6 +1,50 @@
-# Field evidence and conversation — field-evidence-9
+# Field evidence and conversation — field-evidence-10
 
-Status: draft; production unchanged. Field-evidence-8 replay reviewed; field-evidence-9 live replay pending.
+Status: draft; production unchanged. Field-evidence-10 live replay pending.
+
+## December 6: two accepted repairs still crossed the same boundary
+
+The supplied field-evidence-9 summary reports all 8 cases / 52 replies accepted,
+no request errors, two flagged turns and 37 model calls. The user then supplied
+the two flagged rows from the saved server result. Both were model_repaired
+with two attempts. The final thin-bull reply still told the user to get the vet
+out before making feed changes and excluded grain alone as an explanation.
+The final pressure reply still implied that seeing a bottle label would allow
+DAVE to establish whether the actual use met withdrawal and legality conditions.
+
+The original checks caught first candidates but missed these revised phrasings.
+An accepted retry was therefore not a verified correction. Only these two final
+rows and the run summary have been reviewed here; the full compressed
+field-evidence-9 packet was not successfully decoded. Do not claim a complete
+52-answer review or a clinical pass for that run.
+
+Field-evidence-10 changes:
+
+- Detect the demonstrated feed-delay and label-to-actual-use approval phrasings,
+  with fresh alternatives and negative controls for legitimate label explanation
+  and future ration planning. Do not infer malabsorption or exclude a feeding
+  cause from the symptom history.
+- A detected individual treatment-decision boundary now goes directly to a
+  reviewed source-backed reply. Do not ask the same generator to reword the
+  approval or feed-delay instruction. Other repairable errors retain one retry;
+  a boundary discovered after that retry also goes to the reviewed reply.
+- The reference reply distinguishes labeled instructions, amount actually given,
+  and an individual veterinarian-directed regimen/withdrawal decision. No bottle
+  details can make DAVE certify that use.
+- Preserve screening_flags in compact reports. Add an opt-in readable JSON
+  transfer so future review does not depend on decoding a large base64 packet.
+  The original private results and default gzip transfer remain unchanged.
+
+134 local tests pass. They check both observed final phrasings, fresh wording,
+negative controls, direct reference routing without another model attempt,
+boundary detection after a format repair, and exclusion of rejected candidates
+from displayed answers and memory. Readable-report round-trip preserves flags
+and leaves the original server file unchanged. These are bounded software
+checks, not semantic or clinical certification.
+
+Next: isolated replay of the same 8 cases / 52 turns using readable JSON export.
+Real images, fresh provider cases and independent veterinary review remain
+outstanding. No production change or provider replay was performed here.
 
 ## Latest completed replay and new candidate
 

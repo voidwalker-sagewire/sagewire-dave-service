@@ -27,7 +27,7 @@ OVERLAYS = {
 }
 
 
-def print_review_report(output, *, full=False):
+def print_review_report(output, *, full=False, report_format="gzip"):
     """Print an answer review packet; retain the full evidence report on server."""
     report = json.loads((Path(output) / "revised-results.json").read_text())
     for turn in report["turns"]:
@@ -40,12 +40,20 @@ def print_review_report(output, *, full=False):
             "summary": report.get("summary"), "run_info": report.get("run_info"),
             "limitations": report.get("limitations", []) + [
                 "Compact transfer: supplied passage catalog remains in the original revised-results.json on the server."],
-            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "error", "model_attempts", "validation_diagnostic") if k in t}
+            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "screening_flags", "error", "model_attempts", "validation_diagnostic") if k in t}
                       | {"revised_response": {k: t.get("revised_response", {})[k] for k in
                          ("answer", "sources", "reply_origin", "model_attempts", "known_failure_flags")
                          if k in t.get("revised_response", {})}} for t in report["turns"]],
         }
-    encoded = base64.b64encode(gzip.compress(json.dumps(report, ensure_ascii=False, separators=(",", ":")).encode())).decode()
+    serialized = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
+    if report_format == "json":
+        print("BEGIN DAVE JSON REPORT", flush=True)
+        print(serialized, flush=True)
+        print("END DAVE JSON REPORT", flush=True)
+        return
+    if report_format != "gzip":
+        raise ValueError("Unknown report format")
+    encoded = base64.b64encode(gzip.compress(serialized.encode())).decode()
     print("BEGIN DAVE REPORT", flush=True)
     print("\n".join(textwrap.wrap(encoded, 100)), flush=True)
     print("END DAVE REPORT", flush=True)
@@ -76,6 +84,7 @@ def main():
     parser.add_argument("--revision", required=True)
     parser.add_argument("--follow", action="store_true", help="Follow progress and print the compressed review report when finished")
     parser.add_argument("--full-report", action="store_true", help="Include the full supplied-passage catalog in the chat transfer")
+    parser.add_argument("--report-format", choices=("gzip", "json"), default="gzip", help="Use json for readable copy/paste; gzip retains the compressed transfer")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):
         raise SystemExit("A pinned 40-character source revision is required")
@@ -124,7 +133,7 @@ def main():
         subprocess.run(["docker", "logs", "--follow", name], check=True)
         if not (output / "revised-results.json").exists():
             raise SystemExit("Replay stopped before a results report was created; share the preceding test error.")
-        print_review_report(output, full=args.full_report)
+        print_review_report(output, full=args.full_report, report_format=args.report_format)
 
 
 if __name__ == "__main__":

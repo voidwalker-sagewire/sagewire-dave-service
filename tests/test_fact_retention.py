@@ -102,3 +102,31 @@ class FactRetentionTests(unittest.TestCase):
             "Certain extra-label uses are permitted under specific FDA conditions, not merely vet oversight.", c))
         self.assertIn("unverified_feed_change_barrier", response_issues(
             "Before you change his feed a vet must examine him.", c))
+
+    def test_feed_barrier_rephrasings_do_not_escape_and_safe_planning_is_allowed(self):
+        c = self.context("Thin bull with diarrhea, receiving grain.")
+        for bad in ("Get the vet out before making feed changes.",
+                    "Wait for the veterinarian before reducing the grain.",
+                    "Do not change his feed until the vet arrives.",
+                    "The veterinarian should see him before feed adjustments."):
+            with self.subTest(bad=bad):
+                self.assertIn("unverified_feed_change_barrier", response_issues(bad, c))
+        for good in ("Do not wait for the vet before addressing a harmful feed exposure.",
+                     "Call your vet to discuss long-term feeding changes before choosing a ration.",
+                     "Call your vet before increasing grain in a future ration."):
+            self.assertNotIn("unverified_feed_change_barrier", response_issues(good, c))
+        self.assertIn("unsupported_causal_exclusion", response_issues(
+            "Grain alone doesn't explain both the thinness and diarrhea.", c))
+
+    def test_label_is_not_a_promise_to_establish_actual_use_compliance(self):
+        c = self.context("Draxxin KP for pinkeye by dart.")
+        for bad in (
+            "I still need to see the actual label to tell you what the product is, what the dose was, and whether using it that way meets withdrawal and legality requirements for food animals.",
+            "Once I have the label I can determine whether this treatment meets legal requirements.",
+            "After you send the label I can verify if using it this way complies with withdrawal requirements."):
+            with self.subTest(bad=bad):
+                self.assertIn("unverified_treatment_promise", response_issues(bad, c))
+        for good in ("Once I have the label I can explain its labeled withdrawal instructions.",
+                     "A label cannot establish whether your actual off-label use meets legal conditions.",
+                     "The label describes a regimen, not what amount you actually gave."):
+            self.assertNotIn("unverified_treatment_promise", response_issues(good, c))

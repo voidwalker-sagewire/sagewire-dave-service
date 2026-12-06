@@ -53,7 +53,7 @@ from dave_medications import (
     medication_context, medication_references, medication_instructions,
     product_information_reply, past_use_clarification,
 )
-from dave_case_context import build_case_context, case_context_instructions, response_issues
+from dave_case_context import build_case_context, case_context_instructions, response_issues, REFERENCE_ONLY_FAILURES
 from dave_field_guidance import field_references, field_information_reply, guarded_fallback
 
 app = FastAPI(title="HerdMate DAVE Vet AI", version="4.0.0")
@@ -93,7 +93,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-9"
+CONVERSATION_POLICY_REVISION = "field-evidence-10"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -942,6 +942,8 @@ async def ask_vet(q: VetQuestion):
                 # One bounded repair for observed failure classes. The rejected
                 # text is neither displayed, saved as memory, nor made history.
                 try:
+                    if REFERENCE_ONLY_FAILURES.intersection(issues):
+                        raise ValueError("Treatment-decision boundary requires a reviewed reference reply")
                     if model_attempts >= 2:
                         raise ValueError("The single repair budget was already used for format")
                     model_attempts += 1
@@ -966,7 +968,7 @@ async def ask_vet(q: VetQuestion):
                 except Exception:
                     # Keep a useful, bounded reference reply instead of exposing
                     # the rejected instructions or repeatedly calling the model.
-                    fallback = guarded_fallback(q.question, case_context, checked_source_ids)
+                    fallback = guarded_fallback(q.question, case_context, checked_source_ids, issues=known_failure_flags)
                     raw_answer = json.dumps(fallback, ensure_ascii=False)
                     answer, sources, source_details = parse_grounded_answer(raw_answer, reference_map)
                     reply_origin = "guarded_reference"

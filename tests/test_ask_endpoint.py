@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-9")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-10")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -246,18 +246,63 @@ class AskEndpointTests(unittest.TestCase):
         self.assertEqual(result.model_attempts, 0)
         self.assertIn("or a different product", result.answer)
 
-    def test_dart_promise_is_repaired_and_failed_repair_is_not_saved(self):
+    def test_dart_promise_uses_reference_reply_without_rephrasing_attempt(self):
         bad = self.tool_response("Before I can suggest a dart-safe protocol, I need the bottle.")
         with patch.object(api, "search_knowledge", return_value=[]), \
              patch.object(api, "search_memory", return_value=[]), patch.object(api, "save_to_memory") as save, \
              patch.object(api.claude.messages, "create", return_value=bad) as model:
             result = asyncio.run(api.ask_vet(api.VetQuestion(question="Pinkeye by dart delivery.")))
-        self.assertEqual(model.call_count, 2)
+        self.assertEqual(model.call_count, 1)
         self.assertEqual(result.reply_origin, "guarded_reference")
         self.assertIn("unverified_treatment_promise", result.known_failure_flags)
         self.assertNotIn("Before I can", result.answer)
         self.assertEqual(save.call_args.kwargs["answer"], result.answer)
         self.assertNotIn(bad.content[0].input["answer"], str(save.call_args))
+
+    def test_observed_boundary_paraphrases_are_not_shown_or_saved(self):
+        cases = [
+            ("Thin bull with diarrhea receiving grain.",
+             "Grain alone doesn't explain both the thinness and diarrhea. Get the vet out before making feed changes.",
+             "unverified_feed_change_barrier"),
+            ("Draxxin KP for pinkeye by dart.",
+             "I still need to see the actual label to tell you what the product is, what the dose was, and whether using it that way meets withdrawal and legality requirements for food animals.",
+             "unverified_treatment_promise"),
+        ]
+        for question, bad, expected in cases:
+            with self.subTest(expected=expected), \
+                 patch.object(api, "search_knowledge", return_value=[]), \
+                 patch.object(api, "search_memory", return_value=[]), \
+                 patch.object(api, "save_to_memory") as save, \
+                 patch.object(api.claude.messages, "create", return_value=self.tool_response(bad)) as model:
+                result = asyncio.run(api.ask_vet(api.VetQuestion(question=question)))
+                self.assertEqual(model.call_count, 1)
+                self.assertEqual(result.model_attempts, 1)
+                self.assertEqual(result.reply_origin, "guarded_reference")
+                self.assertIn(expected, result.known_failure_flags)
+                self.assertNotEqual(result.answer, bad)
+                self.assertEqual(api.response_issues(result.answer, api.build_case_context(question, []), cited_sources=result.sources), [])
+                self.assertTrue(result.sources)
+                self.assertEqual(save.call_args.kwargs["answer"], result.answer)
+                self.assertNotIn(bad, str(save.call_args))
+                if expected == "unverified_treatment_promise":
+                    self.assertIn("fda.gov", result.sources[0])
+                    self.assertIn("what amount was actually given", result.answer)
+
+    def test_boundary_discovered_in_other_error_repair_still_falls_back(self):
+        question = "Thin bull with diarrhea receiving grain."
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), patch.object(api, "save_to_memory") as save, \
+             patch.object(api.claude.messages, "create", side_effect=[
+                 self.tool_response("A fact [V1]."),
+                 self.tool_response("Get the vet out before making feed changes."),
+             ]) as model:
+            result = asyncio.run(api.ask_vet(api.VetQuestion(question=question)))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        self.assertIn("response_format_repair", result.known_failure_flags)
+        self.assertIn("unverified_feed_change_barrier", result.known_failure_flags)
+        self.assertNotIn("before making feed changes", result.answer)
+        self.assertEqual(save.call_args.kwargs["answer"], result.answer)
 
     def test_herd_count_repair_preserves_original_user_context(self):
         first = self.tool_response("You are treating 875 cows.")

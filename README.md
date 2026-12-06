@@ -115,7 +115,7 @@ access to the intended veterinary corpus and model credential. Do not point it
 at a writable production memory collection: use a separate Chroma data copy.
 The replay uses no animal sheet or real user identity, which disables memory
 read/write under the revised policy. It refuses known production URLs and
-checks `conversation_policy_revision=field-evidence-9` before sending questions.
+checks `conversation_policy_revision=field-evidence-10` before sending questions.
 
 Each conversation starts fresh and uses the **newly generated** answers as its
 history. Old AI answers are retained only for side-by-side review. Repeated runs
@@ -272,3 +272,10 @@ for photo reading later — on the AppSheet image Drive folder.
 6. `curl -I https://dave.sagewire.dev/health` → `HTTP/2 200`
 7. Main endpoint test (`/vet/ask`)
 8. Add to Server Atlas
+
+
+For a readable private review transfer, the isolated replay launcher supports
+`--follow --report-format json`. The compact report includes screening flags
+alongside the actual answers and their origins. The default compressed transfer
+is still available. A reply marked `guarded_reference` after a treatment-decision
+boundary is a reviewed reference response, not model approval or a clinical pass.

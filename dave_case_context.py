@@ -7,6 +7,15 @@ synthetic record. Checks require review even when they find no issue.
 import json
 import re
 
+# These failures concern an individual treatment decision, not presentation.
+# Once detected, use the reviewed reference reply rather than ask the same
+# generator to rephrase an approval or a prerequisite to immediate action.
+REFERENCE_ONLY_FAILURES = frozenset({
+    "unverified_treatment_promise", "unverified_dart_plan_promise",
+    "blanket_extralabel_authorization", "unverified_feed_change_barrier",
+    "unsupported_causal_exclusion",
+})
+
 
 def count_evidence(observations):
     """Keep population and explicitly treated counts distinct, with quotes.
@@ -185,6 +194,9 @@ def case_context_instructions(context):
         "harmful exposure until infection is ruled out. Keep immediate risk reduction distinct from a "
         "new long-term feeding plan. Do not call dictated speech jumbled or demand a complete sentence "
         "when a brief confirmation of the previous topic would resolve the ambiguity."
+        " Reading a bottle's labeled regimen does not reveal the amount actually administered. "
+        "Keep labeled dose, reported administered amount and veterinarian-prescribed regimen separate. "
+        "Do not exclude a feeding-related cause or assert malabsorption from this symptom history."
     )
 
 
@@ -324,11 +336,29 @@ def response_issues(answer, context, *, cited_sources=None, image_present=False)
             issues.append("unverified_treatment_promise")
         if assurance and re.search(r"\bI can (?:suggest|recommend|give|tell|confirm|determine|provide)\b", sentence, re.I):
             issues.append("unverified_treatment_promise")
+        # Label interpretation is allowed. A promise to establish the legality
+        # or withdrawal compliance of the actual use from that label is not.
+        label_condition = re.search(r"\b(?:need|once|after|when|without|until)\b.{0,100}\blabel\b", sentence, re.I)
+        approval = re.search(r"\b(?:tell|confirm|determine|verify|establish|decide)\b.{0,180}"
+                             r"\b(?:whether|if)\b.{0,100}\b(?:use|using|treatment|protocol)\b.{0,100}"
+                             r"\b(?:legal\w*|withdrawal|compli\w*)\b", sentence, re.I)
+        if label_condition and approval:
+            issues.append("unverified_treatment_promise")
     if re.search(r"\boff[ -]label use is legal (?:with|under) vet(?:erinary|erinarian)? oversight\b", assertions, re.I):
         issues.append("blanket_extralabel_authorization")
-    if topics["grain"] and topics["diarrhea"] and re.search(
-        r"\b(?:before you change (?:his |her |the )?feed|(?:have|let) the vet rule out infection first)\b", text, re.I):
-        issues.append("unverified_feed_change_barrier")
+    if topics["grain"] and topics["diarrhea"]:
+        for sentence in re.split(r"[.!?\n]", text):
+            if re.search(r"\b(?:don't|do not|never|should not|shouldn't)\s+(?:wait|delay)\b", sentence, re.I):
+                continue
+            if re.search(r"\b(?:long[ -]term|routine|future)\s+(?:feeding|ration|diet|feed)\b", sentence, re.I):
+                continue
+            if re.search(r"\b(?:before you change (?:his |her |the )?feed|(?:have|let) the vet rule out infection first|"
+                         r"(?:vet|veterinarian)\b.{0,65}\bbefore\b.{0,45}\b(?:chang\w*|adjust\w*|reduc\w*|remov\w*|withhold\w*|stop\w*)\b.{0,25}\b(?:feed|grain|ration)|"
+                         r"(?:vet|veterinarian)\b.{0,65}\bbefore\b.{0,35}\b(?:feed|grain|ration)\s+(?:changes|adjustments|reductions)|"
+                         r"(?:don't|do not|wait|delay)\b.{0,35}\b(?:chang\w*|adjust\w*|reduc\w*|remov\w*|withhold\w*|stop\w*)\b.{0,25}\b(?:feed|grain|ration)\b.{0,55}\b(?:until|vet|veterinarian))\b", sentence, re.I):
+                issues.append("unverified_feed_change_barrier")
+        if re.search(r"\bgrain alone (?:doesn't|does not|cannot|can't) explain\b", assertions, re.I):
+            issues.append("unsupported_causal_exclusion")
     if re.search(r"\bI can't recommend\b[^\n.!?]{0,75}\b(?:you haven't mentioned|what you've got)\b", text, re.I):
         issues.append("invented_product_discussion_restriction")
     if re.search(r"\bvetameg\s*\(a vitamin(?:/mineral)? supplement\)|\bbanamine\s*\(firocoxib\)", text, re.I):

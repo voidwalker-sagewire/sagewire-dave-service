@@ -243,7 +243,7 @@ def field_information_reply(question, context, ids, *, image_present=False):
     return _reply(text, [BQA], ids)
 
 
-def guarded_fallback(question, context, ids):
+def guarded_fallback(question, context, ids, *, issues=()):
     """Bounded reply after a repeated known-failure check, never a new diagnosis."""
     topics = context["topics"]
     if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
@@ -265,6 +265,18 @@ def guarded_fallback(question, context, ids):
             "a normal temperature or previous deworming do not establish the cause or rule out serious "
             "intestinal disease. Contact your vet for triage today; don't wait for a fever before asking "
             "for help. How long has the diarrhea been present, and is the animal drinking normally?", [ADULT_ENTERIC], ids)
+    if EXTRALABEL in ids and set(issues).intersection({"unverified_treatment_promise", "unverified_dart_plan_promise", "blanket_extralabel_authorization"}):
+        text = (
+            "I can explain the product's labeled uses and directions. A bottle label does not tell me "
+            "what amount was actually given or establish whether this particular off-label use meets "
+            "the applicable conditions. That requires the treating veterinarian's assessment, protocol "
+            "and withdrawal decision. Reported improvement does not establish those decisions."
+        )
+        urls = [EXTRALABEL]
+        if BQA in ids:
+            text += " A labeled injection route also does not verify delivery by a dart device."
+            urls.append(BQA)
+        return _reply(text, urls, ids)
     if topics.get("pinkeye"):
         return _reply(
             "Some systemic injectable antibiotics have labeled pinkeye uses in eligible cattle—plain "
