@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -60,7 +61,9 @@ def main():
     suite = json.loads(Path("/replay-code/suite.json").read_text())
     total = sum(len(case["turns"]) for case in suite["cases"]) * args.repeats
     server_log = (output / "server.log").open("w")
-    process = subprocess.Popen([sys.executable, "/replay-code/herdmate_vet_api.py"],
+    profile = os.environ.get("DAVE_REPLAY_MODEL_PROFILE")
+    service = "/replay-code/replay_model_adapter.py" if profile else "/replay-code/herdmate_vet_api.py"
+    process = subprocess.Popen([sys.executable, service],
                                cwd="/replay-code", stdout=server_log, stderr=subprocess.STDOUT)
     try:
         print("Starting the isolated revised DAVE service...", flush=True)
@@ -89,6 +92,12 @@ def main():
             raise RuntimeError("The reply format check returned no answer")
         if checked.get("conversation_policy_revision") != field_case_replay.POLICY_REVISION:
             raise RuntimeError("The format check returned the wrong policy revision")
+        if profile:
+            from replay_model_adapter import usage_summary, MODEL, PROFILE
+            usage = usage_summary(output)
+            if profile != PROFILE or usage["returned_models"] != [MODEL] or usage["stopped"]:
+                raise RuntimeError("Preflight did not verify the selected stronger model")
+            print("Verified provider model: " + MODEL + "; estimated token budget $15", flush=True)
         (output / "format-check.json").write_text(json.dumps(checked, indent=2, ensure_ascii=False))
         print("Reply-format check passed; beginning the full case replay. Clinical review pending.", flush=True)
         original_request = field_case_replay.request_json
@@ -105,6 +114,9 @@ def main():
         attach_reference_evidence(report, output)
         attach_validation_diagnostics(report, output)
         report["run_info"] = json.loads((output / "run-info.json").read_text())
+        if profile:
+            report["run_info"]["model_usage"] = usage_summary(output)
+            report["limitations"].append("Historical Haiku comparison: Opus uses adaptive thinking, auto/strict tools and an 8192 output-token cap. Clinical source and prompts are fixed; generated conversation histories can diverge.")
         (output / "revised-results.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
         print("REPLAY FINISHED: " + json.dumps(report["summary"]), flush=True)
         print("Answers and references saved in revised-results.json; clinical review pending.", flush=True)

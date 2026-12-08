@@ -12,6 +12,7 @@ from email.parser import BytesParser
 import hashlib
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 import time
@@ -242,7 +243,7 @@ def request_json(url, payload=None):
         data = json.dumps(payload).encode()
         headers["Content-Type"] = "application/json"
     try:
-        with urlopen(Request(url, data=data, headers=headers), timeout=90) as response:
+        with urlopen(Request(url, data=data, headers=headers), timeout=int(os.environ.get("DAVE_REPLAY_TIMEOUT_SECONDS", "90"))) as response:
             return json.load(response)
     except HTTPError as error:
         # Preserve the server's structured error instead of losing its reason

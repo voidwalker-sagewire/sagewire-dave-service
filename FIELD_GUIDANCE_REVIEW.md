@@ -151,3 +151,42 @@ medical semantic validation. Independent veterinary review and new phrasing
 coverage remain required. Keep this PR draft and production unchanged. The supplied private diagnostic was inspected; the next step is the same
 52-turn isolated provider replay to exercise the new output contract. Private cases/results stay out
 of this public repository.
+
+## Stronger-model experiment (prepared December 8, 2026)
+
+The user authorized a more capable model for isolated testing. The opt-in
+`rerun_server_cases.py --model claude-opus-5-5` selects Opus 5.5, medium effort,
+8192 total output tokens (thinking included), auto tool selection and strict tool
+schemas. Array bounds removed from the transport schema remain enforced by the
+original DAVE paragraph and citation validators. Ordinary text is still rejected.
+The five clinical source files remain byte-identical to historical Haiku baseline
+54f5287ed920e36738b40cdb72565e5075d79c40, policy field-evidence-10.
+
+The adapter runs only as the disposable worker's entry point; production never
+imports it. It disables provider retries, verifies the returned model, and stops
+provider calls after access failure, model mismatch, 106 calls, or a conservative
+$15 estimated token budget. Before generation it counts the actual input and
+reserves input at $8/MTok plus full possible output at $20/MTok. Received usage is
+estimated at $4 input/$20 output, cache writes conservatively $8 and reads $0.20.
+This is a token-cost guard, not an invoice or account-wide billing limit. Unknown
+usage after failure consumes the reservation and stops subsequent calls.
+
+The preflight must receive and validate a real Opus answer before the full replay.
+`run_info.model_usage` and private `model-usage.jsonl` record model identity,
+usage, elapsed provider time and estimated cost, never prompts or credentials.
+The full report remains private. No clinical approval is inferred from screening.
+A model/inference-profile comparison is the accurate description: the newer model
+requires auto tools and thinking. Frozen user turns and the copied reference DB
+are the same; newly generated assistant histories may differ. Deterministic
+reference/product cards remain unchanged and are not evidence of model improvement.
+
+Review every model answer for retained animal facts, invented findings or event
+sequence, conditional treatment promises, current distress versus prevention,
+reference support, and practical clarity. Compare against the previously identified
+Haiku defects, then test fresh wording before considering any release. The model
+has not been tested live merely because offline adapter tests pass.
+
+Provider compatibility and rates checked against:
+https://platform.claude.com/docs/en/models/opus-5-5/overview
+https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5
+https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use

@@ -24,6 +24,7 @@ OVERLAYS = {
     "dave_field_guidance.py": "dave_field_guidance.py",
     "tests/field_case_replay.py": "field_case_replay.py",
     "tests/server_case_worker.py": "server_case_worker.py",
+    "tests/replay_model_adapter.py": "replay_model_adapter.py",
 }
 
 
@@ -85,11 +86,20 @@ def main():
     parser.add_argument("--follow", action="store_true", help="Follow progress and print the compressed review report when finished")
     parser.add_argument("--full-report", action="store_true", help="Include the full supplied-passage catalog in the chat transfer")
     parser.add_argument("--report-format", choices=("gzip", "json"), default="gzip", help="Use json for readable copy/paste; gzip retains the compressed transfer")
+    parser.add_argument("--model", choices=("claude-opus-5-5",), help="Opt-in stronger-model replay; production is untouched")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):
         raise SystemExit("A pinned 40-character source revision is required")
     old = json.loads(subprocess.check_output(["docker", "inspect", args.previous_container], text=True))[0]
     mounts, environment = replay_configuration(old)
+    # Never inherit a previous experiment's model adapter implicitly.
+    environment["CLAUDE_MODEL"] = "claude-haiku-4-5-20251001"
+    environment.pop("DAVE_REPLAY_MODEL_PROFILE", None)
+    environment.pop("DAVE_REPLAY_TIMEOUT_SECONDS", None)
+    if args.model:
+        environment["CLAUDE_MODEL"] = args.model
+        environment["DAVE_REPLAY_MODEL_PROFILE"] = "opus-5.5-medium-8192-auto-strict-v1"
+        environment["DAVE_REPLAY_TIMEOUT_SECONDS"] = "300"
     work = Path(tempfile.mkdtemp(prefix="dave-case-replay-", dir="/var/tmp"))
     if shutil.disk_usage(work).free < 300 * 1024 * 1024:
         raise SystemExit("Less than 300 MB disk space is available; stopped")
@@ -107,7 +117,9 @@ def main():
         hashes[destination] = hashlib.sha256(content).hexdigest()
     (output / "run-info.json").write_text(json.dumps({
         "source_revision": args.revision, "previous_container": args.previous_container,
-        "source_sha256": hashes, "model": environment.get("CLAUDE_MODEL"),
+        "source_sha256": hashes, "model": environment.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001"),
+        "model_profile": environment.get("DAVE_REPLAY_MODEL_PROFILE", "original-service-settings"),
+        "comparison_baseline_revision": "54f5287ed920e36738b40cdb72565e5075d79c40",
         "format_preflight": True, "clinical_review": "pending",
     }, indent=2))
     name = "dave-case-replay-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
