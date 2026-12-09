@@ -78,6 +78,9 @@ Old answer two.
         ]) as request:
             report = replay.replay(self.suite(), "http://127.0.0.1:5006")
         self.assertEqual(request.call_count, 2)
+        self.assertEqual(report["summary"]["planned_turns"], 2)
+        self.assertEqual(report["summary"]["unattempted_turns"], 1)
+        self.assertFalse(report["summary"]["replay_complete"])
         self.assertEqual(report["summary"]["errors"], 1)
         self.assertTrue(report["turns"][0]["question"])
         self.assertTrue(report["turns"][0]["session_id"])

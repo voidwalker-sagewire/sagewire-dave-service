@@ -190,3 +190,40 @@ Provider compatibility and rates checked against:
 https://platform.claude.com/docs/en/models/opus-5-5/overview
 https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5
 https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+
+## Stronger-model transport revision (December 9, 2026)
+
+The first live Opus run verified the requested model and cost about $1.61 in
+estimated tokens. It attempted 29 of 52 planned turns: 25 replies accepted by the
+format validator, four request errors, 23 downstream turns unattempted. Neither
+model access nor the $15 budget caused these errors. All four exhausted the
+existing two-attempt format budget; three ended without a valid reply tool call,
+and one stopped with tool_use but still lacked exactly the expected single call.
+The compact diagnostics do not identify the latter tool name or call count.
+The nine flagged accepted replies comprise six format repairs and three wound
+scrub markers. These are not nine demonstrated clinical failures. The visible
+scrub warnings include negations, so the regex needs a separate false-positive
+review. No clinical or guard changes are made in this transport experiment.
+
+Revision v2 replaces optional auto tool selection with the provider's supported
+output_config.format JSON schema. The schema is the same paragraph/source-ID
+object. A final transport instruction tells the model to return that object as
+JSON, while preserving clinical instructions and user history. The adapter
+requires exactly one JSON text block, rejects refusal, truncation, duplicate
+keys, prose, fenced JSON, legacy shapes and inline citation markers, then passes
+the object through DAVE's unchanged validators. Source IDs are never guessed,
+renumbered or silently dropped. A malformed transport remains an invalid reply
+and uses the existing repair allowance. No extra model retries are added.
+
+A four-turn preflight now exercises follow-up history before the full replay.
+Reports distinguish planned, attempted and unattempted turns and explicitly mark
+an incomplete replay. The unchanged $15 estimate includes the preflight, and the
+absolute call ceiling is 112. Provider block types, tool names and transport
+rejection counts are recorded without prompts or raw reasoning.
+
+The partial answer review showed better clarification and animal separation in
+some completed turns, but also unsupported categorical reassurance and added
+claims. Several important scenarios never reached their later turns. It is not
+valid to conclude that Opus has passed, failed clinically, or is better overall
+from this incomplete run. Finish the transport-compatible replay, review the
+actual answers and supplied passages, then evaluate fresh cases before release.

@@ -82,23 +82,28 @@ def main():
             raise RuntimeError("The isolated service did not become ready within four minutes")
         # Exercise the real provider/SDK/format boundary before a full replay.
         # Passing this is a format check, not a clinical approval.
-        print("Checking one live reply format before starting the full replay...", flush=True)
-        first_question = suite["cases"][0]["turns"][0]["question"]
-        checked = field_case_replay.request_json("http://127.0.0.1:5005/vet/ask", {
-            "question": first_question, "operation": "RegressionReplay", "user_id": "default",
-            "session_id": "format-preflight", "conversation_history": [],
-        })
-        if not isinstance(checked.get("answer"), str) or not checked["answer"].strip():
-            raise RuntimeError("The reply format check returned no answer")
-        if checked.get("conversation_policy_revision") != field_case_replay.POLICY_REVISION:
-            raise RuntimeError("The format check returned the wrong policy revision")
+        questions = suite["cases"][0]["turns"][:4 if profile else 1]
+        print(f"Checking {len(questions)} live reply formats before starting the full replay...", flush=True)
+        checks, preflight_history = [], []
+        for turn in questions:
+            checked = field_case_replay.request_json("http://127.0.0.1:5005/vet/ask", {
+                "question": turn["question"], "operation": "RegressionReplay", "user_id": "default",
+                "session_id": "format-preflight", "conversation_history": preflight_history,
+            })
+            if not isinstance(checked.get("answer"), str) or not checked["answer"].strip():
+                raise RuntimeError("The reply format check returned no answer")
+            if checked.get("conversation_policy_revision") != field_case_replay.POLICY_REVISION:
+                raise RuntimeError("The format check returned the wrong policy revision")
+            checks.append(checked)
+            preflight_history.extend([{"role": "user", "content": turn["question"]},
+                                      {"role": "assistant", "content": checked["answer"]}])
         if profile:
             from replay_model_adapter import usage_summary, MODEL, PROFILE
             usage = usage_summary(output)
             if profile != PROFILE or usage["returned_models"] != [MODEL] or usage["stopped"]:
                 raise RuntimeError("Preflight did not verify the selected stronger model")
             print("Verified provider model: " + MODEL + "; estimated token budget $15", flush=True)
-        (output / "format-check.json").write_text(json.dumps(checked, indent=2, ensure_ascii=False))
+        (output / "format-check.json").write_text(json.dumps({"checks": checks}, indent=2, ensure_ascii=False))
         print("Reply-format check passed; beginning the full case replay. Clinical review pending.", flush=True)
         original_request = field_case_replay.request_json
         completed = 0
@@ -116,9 +121,10 @@ def main():
         report["run_info"] = json.loads((output / "run-info.json").read_text())
         if profile:
             report["run_info"]["model_usage"] = usage_summary(output)
-            report["limitations"].append("Historical Haiku comparison: Opus uses adaptive thinking, auto/strict tools and an 8192 output-token cap. Clinical source and prompts are fixed; generated conversation histories can diverge.")
+            report["limitations"].append("Historical Haiku comparison: Opus uses adaptive thinking, schema-constrained JSON transport and an 8192 output-token cap. Clinical source and prompts are fixed; generated conversation histories can diverge.")
         (output / "revised-results.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
-        print("REPLAY FINISHED: " + json.dumps(report["summary"]), flush=True)
+        label = "REPLAY FINISHED" if report["summary"]["replay_complete"] else "REPLAY INCOMPLETE"
+        print(label + ": " + json.dumps(report["summary"]), flush=True)
         print("Answers and references saved in revised-results.json; clinical review pending.", flush=True)
     except Exception as error:
         (output / "setup-error.json").write_text(json.dumps({"error": str(error), "new_model_tested": False}))

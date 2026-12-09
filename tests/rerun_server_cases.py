@@ -98,7 +98,7 @@ def main():
     environment.pop("DAVE_REPLAY_TIMEOUT_SECONDS", None)
     if args.model:
         environment["CLAUDE_MODEL"] = args.model
-        environment["DAVE_REPLAY_MODEL_PROFILE"] = "opus-5.5-medium-8192-auto-strict-v1"
+        environment["DAVE_REPLAY_MODEL_PROFILE"] = "opus-5.5-medium-8192-json-schema-v2"
         environment["DAVE_REPLAY_TIMEOUT_SECONDS"] = "300"
     work = Path(tempfile.mkdtemp(prefix="dave-case-replay-", dir="/var/tmp"))
     if shutil.disk_usage(work).free < 300 * 1024 * 1024:
@@ -140,7 +140,7 @@ def main():
     print("Updated test started: " + name, flush=True)
     print("Progress command: docker logs --tail 25 " + name, flush=True)
     print("Results folder: " + str(output), flush=True)
-    print("It checks one reply first and continues through the same cases only if that format check succeeds.", flush=True)
+    print("It checks live reply formats first (four turns for Opus) and starts the full replay only if they succeed.", flush=True)
     if args.follow:
         subprocess.run(["docker", "logs", "--follow", name], check=True)
         if not (output / "revised-results.json").exists():

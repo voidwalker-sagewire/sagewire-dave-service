@@ -299,6 +299,10 @@ def replay(suite, api_base, repeats=1):
                                     "model_attempts": getattr(error, "model_attempts", 0)})
                     # Do not continue downstream without the missing response.
                     break
+    summary = summarize(results)
+    planned = sum(len(case["turns"]) for case in suite["cases"]) * repeats
+    summary.update(planned_turns=planned, unattempted_turns=planned - len(results),
+                   replay_complete=len(results) == planned and summary["errors"] == 0)
     return {"kind": "revised_api_replay",
             "new_model_tested": any(row["status"] == "manual_review_required"
                                     and (row.get("revised_response", {}).get("model_attempts", 0) > 0
@@ -306,7 +310,7 @@ def replay(suite, api_base, repeats=1):
                                     for row in results),
             "api_base": api_base,
             "policy_revision": POLICY_REVISION, "repeats": repeats,
-            "summary": summarize(results), "turns": results, "limitations": suite["limitations"]}
+            "summary": summary, "turns": results, "limitations": suite["limitations"]}
 
 
 def main():
