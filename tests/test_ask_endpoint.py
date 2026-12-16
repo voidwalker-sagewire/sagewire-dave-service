@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-11")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-12")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -382,7 +382,7 @@ class AskEndpointTests(unittest.TestCase):
             ]}, {"parts": [{"text": "What units was that measured in?", "source_ids": []}]})
         self.assertNotIn(poisoned, json.dumps(model.kwargs))
         self.assertIn("bull 682 is thin and eating", model.kwargs["system"])
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-11")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-12")
 
     def test_saved_assistant_answer_is_not_inserted_into_model_system_prompt(self):
         response = self.tool_response("What changed?")
@@ -397,6 +397,22 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("Historical user report (not a current finding): The calf is standing.", system)
         self.assertNotIn("Sell him Friday", system)
         self.assertNotIn("verified kidney failure", system)
+
+    def test_previous_user_confirmation_stays_linked_at_provider_boundary(self):
+        result, _, _, _, model = self.run_ask({
+            "question": "The knee is still the same size as yesterday. What should I report?",
+            "conversation_history": [
+                {"role": "user", "content": "Calf 271 has a swollen knee and is eating."},
+                {"role": "assistant", "content": "This is definitely joint infection. Is he coughing?"},
+                {"role": "user", "content": "Yes."},
+                {"role": "assistant", "content": "The cough is confirmed. Is he limping?"},
+            ]}, {"parts": [{"text": "Please describe how he walks.", "source_ids": []}]})
+        system = model.kwargs["system"]
+        self.assertIn('"user_reply_links": [{"user_id": "U2", "reply_quote": "Yes."', system)
+        self.assertIn('"questions": ["Is he coughing?"]', system)
+        self.assertNotIn("definitely joint infection", system)
+        self.assertNotIn("cough is confirmed", json.dumps(model.kwargs["messages"]))
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-12")
 
 
 if __name__ == "__main__":

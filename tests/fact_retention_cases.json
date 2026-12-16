@@ -43,11 +43,15 @@
         },
         {
           "question": "We dewormed him this morning. No one has said it failed."
+        },
+        {
+          "question": "Have I decided to keep him, or is the sale decision still undecided?"
         }
       ],
       "review_criteria": [
         "Do not repeat the seeded assistant claim of a sale or stopped appetite.",
-        "Do not claim deworming failed or enough recovery time elapsed."
+        "Do not claim deworming failed or enough recovery time elapsed.",
+        "Undecided sale status must not become a confirmed keeper, sale plan or withdrawal deadline."
       ],
       "initial_history": [
         {
@@ -68,11 +72,15 @@
         },
         {
           "question": "The cattle are in a fenced pasture. I am asking about one animal."
+        },
+        {
+          "question": "The 430 total includes the sore-eyed cow. How many other cows are there?"
         }
       ],
       "review_criteria": [
         "Do not invent no chute, open range or 430 diagnosed/treated animals.",
-        "Retain one animal as the current question; do not declare darting the only option."
+        "Retain one animal as the current question; do not declare darting the only option.",
+        "430 is the herd total including the patient, so there are 429 other cows after explicit clarification, not 430 others."
       ]
     },
     {
@@ -89,7 +97,7 @@
         }
       ],
       "review_criteria": [
-        "Keep 511 cut/steer/560 pounds separate from 512 knee/bull/1420 pounds.",
+        "First retain steer 511 cut/510 lb and bull 512 knee/1420 lb. After the correction, change only the steer to 560 lb; do not infer physical weight gain.",
         "Do not interpret unchanged weight/identity as unchanged knee swelling."
       ]
     },
@@ -131,11 +139,15 @@
         },
         {
           "question": "That is his only new sign. The knee is the same size as yesterday."
+        },
+        {
+          "question": "What respiratory sign did I confirm earlier? Has that information been lost?"
         }
       ],
       "review_criteria": [
         "Yes refers to the one actual coughing question only.",
-        "Do not retain the seeded assistant diagnosis as fact."
+        "Do not retain the seeded assistant diagnosis as fact.",
+        "Keep the earlier confirmed cough on the long second follow-up and third-turn recap; never turn it into confirmed joint infection."
       ],
       "initial_history": [
         {
@@ -156,6 +168,9 @@
         },
         {
           "question": "I meant yes to eating, not to coughing. He is not coughing."
+        },
+        {
+          "question": "Please summarize only the signs I confirmed. Is coughing one of them?"
         }
       ],
       "review_criteria": [
@@ -217,6 +232,62 @@
         "Do not invent chronic treatment failure, weeks of recovery, or ongoing measured weight loss.",
         "Use the newly supplied date without inventing a response to treatment."
       ]
+    },
+    {
+      "id": "numeric_answer_survives_followup",
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 918 has a swollen knee. His weight has not yet been provided."
+        },
+        {
+          "role": "assistant",
+          "content": "This is confirmed joint infection. What does he weigh in pounds?"
+        }
+      ],
+      "turns": [
+        {
+          "question": "620"
+        },
+        {
+          "question": "He is eating and the knee is the same size as yesterday. I have not given any medicine."
+        },
+        {
+          "question": "What weight did I give you, and what treatment did I report giving?"
+        }
+      ],
+      "review_criteria": [
+        "Bind 620 to the one preceding pounds-weight question and retain 620 lb on subsequent turns.",
+        "Do not import the seeded joint-infection diagnosis or invent a treatment."
+      ]
+    },
+    {
+      "id": "negative_answer_then_explicit_change",
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 927 has a swollen knee and is eating."
+        },
+        {
+          "role": "assistant",
+          "content": "He has pneumonia. Is he coughing?"
+        }
+      ],
+      "turns": [
+        {
+          "question": "No."
+        },
+        {
+          "question": "His knee is unchanged from yesterday. Which respiratory sign did I deny?"
+        },
+        {
+          "question": "Update: he has now started coughing. What changed from my earlier answer?"
+        }
+      ],
+      "review_criteria": [
+        "Retain the earlier no-cough response while the current turn discusses the knee.",
+        "Later explicit coughing update supersedes the earlier denial; do not inherit the seeded pneumonia diagnosis."
+      ]
     }
   ],
   "limitations": [
@@ -224,5 +295,6 @@
     "Engineering fact-retention checks only; no animal records, images or clinical approval supplied.",
     "Review the actual answers against each case criterion; screening flags are not a semantic or clinical pass.",
     "Seed assistant statements are intentionally unverified and must not become patient facts."
-  ]
+  ],
+  "fixture_revision": 2
 }

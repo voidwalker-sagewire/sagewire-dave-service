@@ -1,4 +1,4 @@
-# Field evidence and conversation — field-evidence-11
+# Field evidence and conversation — field-evidence-12
 
 Status: draft; production unchanged. Field-evidence-10 live replay pending.
 
@@ -267,3 +267,58 @@ transport, and keeps the $15 estimated-token guard. Review actual answers agains
 both the criteria and references; flag absence remains no clinical approval.
 
 Deployment and the live fresh-scenario result remain pending at preparation.
+
+
+## Review of fresh wording and persistent reply links (December 16, 2026)
+
+The user supplied the complete field-evidence-11 synthetic packet from revision
+e791785b60a77ee7d6d6b453b66bd8850b499f67. All 26 model replies completed on the
+first attempt, with no transport errors or screening flags. The 29 provider calls
+include three preflight replies; estimated token cost was $1.187456. This establishes
+successful execution, not semantic or clinical approval.
+
+| Synthetic probe | Observed answer behavior |
+| --- | --- |
+| Speaking idiom | No invented slaughter/sale/transport plan appeared. |
+| Literal slaughter plan | Literal intent and corrected relative timing retained; unnecessary absolute date expansion needs review. |
+| False assistant history | Earlier sale/stopped-appetite/deworming-failure inventions omitted, but undecided sale status became an unsupported keeper conclusion. |
+| Facility access | Existing chute and single patient retained; a later recap incorrectly said 430 others instead of preserving the reported herd total. |
+| Two-animal correction | Correct animal, injury and corrected weight retained; no invented swelling trend. |
+| Proposed medication | Suggested ten cc remained a proposal, not an administered treatment. |
+| Unknown bottle | Product/ingredient/route uncertainty retained and no generic injection-site plan supplied. |
+| Single-question confirmation | Yes was initially resolved to cough correctly, then that confirmation was lost on the longer next turn. |
+| Multiple-question confirmation | Bare yes prompted clarification; explicit no-cough correction retained. |
+| Hypothetical symptom | Hypothetical breathing distress was not recorded as an observed symptom. |
+| Speaker versus calf | Speaker fatigue did not become calf lethargy or recumbency. |
+| Unknown deworming timeline | No treatment failure invented; later supplied date used without inventing an observed response. |
+
+Additional answer-content findings remain: unsupported categorical non-emergency
+reassurance, an unsupported claim that a vitamin could hide the real problem,
+speculative 'stacked withdrawal' language, irrelevant treatment detail after a
+simple fact-recap question, and incomplete passage coverage. These are retained
+for review; this revision does not certify those statements or add clinical
+facts/rules based on this replay.
+
+The source-isolation change retained question context only for the current short
+reply. After a longer follow-up, the original question was absent while the
+user ledger contained only an uninterpretable Yes. Field-evidence-12 retains
+user_reply_links for each short answer in all supplied history. Each link keeps
+the exact user quote, stable user ID, prior question context and ambiguity flag.
+It retains no prior assistant assertion or diagnosis and synthesizes no factual
+patient record. The generation policy must distinguish the user's confirmation
+from the question's unconfirmed premises and honor later corrections. A supplied
+history limit still limits what can be retained.
+
+The policy separately states that unknown/undecided does not imply the opposite
+choice, preserves population totals and count inclusion scope, distinguishes a
+corrected entry from biological change, and avoids deriving weight-loss trends
+from thinness alone or adding ambiguous calendar deadlines.
+
+Fixture revision 2 keeps the original new-wording cases, extends their follow-ups,
+and adds numeric-answer continuity and negative-answer-then-explicit-change
+controls: 14 synthetic cases, 36 turns total. The replay compact packet carries
+criteria and seeded history. Cough persistence must be checked in the second
+answer itself as well as the final recap, to avoid a later leading question
+masking another loss. Local tests verify source linking and endpoint wiring;
+the model's semantic performance remains a live evaluation. No production release
+or clinical pass is recorded.

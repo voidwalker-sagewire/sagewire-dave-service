@@ -6,7 +6,7 @@ synthetic record. Checks require review even when they find no issue.
 """
 import json
 import re
-from dave_fact_provenance import clarification_context, FACT_PROVENANCE_RULES
+from dave_fact_provenance import clarification_context, user_reply_links, FACT_PROVENANCE_RULES
 
 # These failures concern an individual treatment decision, not presentation.
 # Once detected, use the reviewed reference reply rather than ask the same
@@ -134,6 +134,7 @@ def build_case_context(question, history):
     return {
         "observations": observations,
         "clarification_context": clarification_context(question, history),
+        "user_reply_links": user_reply_links(question, history),
         "count_evidence": count_evidence(observations),
         "uncertain_product_reports": uncertain_product_reports(observations),
         "temperature_reports": temperatures,

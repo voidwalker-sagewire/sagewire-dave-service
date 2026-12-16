@@ -121,7 +121,7 @@ def main():
         report["run_info"] = json.loads((output / "run-info.json").read_text())
         if profile:
             report["run_info"]["model_usage"] = usage_summary(output)
-            report["limitations"].append("Historical Haiku comparison: Opus uses adaptive thinking, schema-constrained JSON transport and an 8192 output-token cap. Clinical source and prompts are fixed; generated conversation histories can diverge.")
+            report["limitations"].append("Historical Haiku comparison: Opus uses adaptive thinking, schema-constrained JSON transport and an 8192 output-token cap. This run records its own clinical policy and source hashes; compare only runs with matching configurations. Generated conversation histories can diverge.")
         (output / "revised-results.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
         label = "REPLAY FINISHED" if report["summary"]["replay_complete"] else "REPLAY INCOMPLETE"
         print(label + ": " + json.dumps(report["summary"]), flush=True)

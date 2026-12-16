@@ -35,6 +35,28 @@ def clarification_context(question, history):
             "questions": questions[-3:], "ambiguous_confirmation": len(questions) != 1}
 
 
+def user_reply_links(question, history):
+    """Carry short user answers with their question context across later turns.
+
+    Links are quoted dialogue evidence, not inferred patient-fact records. Keep
+    ambiguous confirmations ambiguous and let subsequent user corrections win.
+    """
+    messages = [*history, {"role": "user", "content": question}]
+    links, user_index = [], 0
+    for index, message in enumerate(messages):
+        if not isinstance(message, dict) or message.get("role") != "user":
+            continue
+        text = message.get("content")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        user_index += 1
+        context = clarification_context(text.strip(), messages[:index])
+        if context:
+            links.append({"user_id": f"U{user_index}", "reply_quote": text.strip(),
+                          "question_context": context})
+    return links
+
+
 def prior_user_report(document):
     """Extract only the user part of a recognized saved Q/A conversation.
 
@@ -61,6 +83,15 @@ slaughter plan. Do not infer a plan from an isolated action word. Conversely,
 retain an explicitly stated literal plan; do not discard it merely because the
 same word can be figurative. Ask briefly if intent truly remains ambiguous.
 Distinguish performed, proposed, hypothetical, negated and uncertain actions.
+An undecided intention remains undecided: absence of a sale decision does not
+establish keeping an animal, and absence of a keeping decision does not establish
+selling it. Unknown, negated, proposed and confirmed states are distinct. Preserve
+reported population totals literally; do not add or subtract the patient unless
+the user's count explicitly establishes whether it includes that animal. A data
+entry correction updates the stated value; it does not prove biological change.
+A static report of thinness does not establish measured or ongoing weight loss.
+Preserve relative dates as reported unless their calendar interpretation is clear;
+ask before adding a more specific deadline that the user did not give.
 Do not turn deworming into treatment failure or a recovery timeline when the
 user has not supplied timing and response. Do not turn inability to bring cattle
 to a chute into absence of a chute, or herd size into treated-animal count.
@@ -68,7 +99,12 @@ An explicit correction supersedes the earlier value only for the identified
 animal and field. Retain the other animals' facts and preserve units. If animal
 identity or what was corrected is unclear, ask rather than silently merging.
 Earlier assistant statements have been excluded from model-facing history.
-A short confirmation may have PRIOR ASSISTANT QUESTIONS ONLY supplied for
+USER REPLY LINKS pair short user answers with their original question context,
+including earlier confirmations when the current turn is longer. Read those links
+on every turn: a reported sign does not disappear because a follow-up adds another
+observation. One unambiguous user confirmation/denial can answer its linked question;
+a question alone confirms nothing. Preserve that distinction and honor later user
+corrections. A short confirmation may have PRIOR ASSISTANT QUESTIONS ONLY supplied for
 reference resolution. These questions are not findings; their premises may be
 wrong. If more than one question or an unsupported premise could be confirmed,
 ask which observation the user is affirming rather than recording all of them.

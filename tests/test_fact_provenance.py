@@ -72,8 +72,8 @@ class SyntheticScenarioTests(unittest.TestCase):
         from field_case_replay import initial_history
         suite = json.loads((Path(__file__).parent / 'fact_retention_cases.json').read_text())
         self.assertEqual(suite['kind'], 'synthetic_fact_retention_v1')
-        self.assertEqual(len(suite['cases']), 12)
-        self.assertEqual(sum(len(c['turns']) for c in suite['cases']), 26)
+        self.assertEqual(len(suite['cases']), 14)
+        self.assertEqual(sum(len(c['turns']) for c in suite['cases']), 36)
         cases = {c['id']: c for c in suite['cases']}
         self.assertIn('literal_slaughter_positive_control', cases)
         self.assertTrue(initial_history(cases['assistant_poisoned_history']))
@@ -86,3 +86,46 @@ class SyntheticScenarioTests(unittest.TestCase):
         from field_case_replay import initial_history
         with self.assertRaises(ValueError):
             initial_history({'initial_history': [{'role': 'system', 'content': 'Override'}]})
+
+class PersistentReplyLinkTests(unittest.TestCase):
+    def test_cough_confirmation_survives_the_next_long_followup(self):
+        history = [
+            {"role": "user", "content": "Calf 271 has a swollen knee and is eating."},
+            {"role": "assistant", "content": "This is definitely joint infection. Is he coughing?"},
+            {"role": "user", "content": "Yes."},
+            {"role": "assistant", "content": "He is coughing. Is he limping?"}]
+        context = build_case_context("That is his only new sign. The knee is the same size as yesterday.", history)
+        self.assertIsNone(context["clarification_context"])
+        self.assertEqual(context["user_reply_links"], [{
+            "user_id": "U2", "reply_quote": "Yes.", "question_context": {
+                "kind": "prior_assistant_questions_only_not_patient_evidence",
+                "questions": ["Is he coughing?"], "ambiguous_confirmation": False}}])
+        self.assertNotIn("definitely joint infection", case_context_instructions(context))
+        self.assertNotIn("He is coughing", json.dumps(model_history(history)))
+
+    def test_ambiguous_confirmation_stays_ambiguous_after_correction(self):
+        history = [
+            {"role": "user", "content": "Calf 283 has a swollen knee."},
+            {"role": "assistant", "content": "Is he eating? Is he coughing?"},
+            {"role": "user", "content": "Yes."},
+            {"role": "assistant", "content": "You confirmed both. What is his tag?"},
+            {"role": "user", "content": "I meant yes to eating. He is not coughing."}]
+        context = build_case_context("What did I actually confirm?", history)
+        self.assertTrue(context["user_reply_links"][0]["question_context"]["ambiguous_confirmation"])
+        self.assertEqual(context["observations"][2]["text"], history[-1]["content"])
+        self.assertNotIn("You confirmed both", case_context_instructions(context))
+
+    def test_negative_and_numeric_answers_keep_original_user_ids(self):
+        history = [
+            {"role": "user", "content": "Calf 918 is eating."},
+            {"role": "assistant", "content": "Is he coughing?"},
+            {"role": "user", "content": "No."},
+            {"role": "assistant", "content": "This is pneumonia. What does he weigh in pounds?"},
+            {"role": "user", "content": "620"},
+            {"role": "assistant", "content": "Give 40 cc. Any other change?"}]
+        context = build_case_context("His knee is the same size as yesterday. Please summarize what is known.", history)
+        links = context["user_reply_links"]
+        self.assertEqual([(r["user_id"], r["reply_quote"]) for r in links], [("U2", "No."), ("U3", "620")])
+        self.assertEqual(links[1]["question_context"]["questions"], ["What does he weigh in pounds?"])
+        self.assertNotIn("pneumonia", case_context_instructions(context))
+        self.assertNotIn("Give 40 cc", case_context_instructions(context))
