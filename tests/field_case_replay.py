@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
 
-POLICY_REVISION = "field-evidence-10"
+POLICY_REVISION = "field-evidence-11"
 SPECS = {
     "DAVE_927_BULL_AKAUSHI_": ("down_bloat", [
         "Maintain appropriate urgency for a down, distressed bloated animal.",
@@ -252,6 +252,21 @@ def request_json(url, payload=None):
         raise ReplayRequestError(error.code, detail) from error
 
 
+def initial_history(case):
+    """Explicit synthetic dialogue seeds; never allow injected system roles."""
+    history = case.get("initial_history", [])
+    if not isinstance(history, list) or len(history) > 16:
+        raise ValueError("Invalid synthetic history")
+    copied = []
+    for message in history:
+        if (not isinstance(message, dict) or set(message) != {"role", "content"}
+                or message["role"] not in ("user", "assistant")
+                or not isinstance(message["content"], str) or not message["content"].strip()):
+            raise ValueError("Synthetic history permits user/assistant text only")
+        copied.append(dict(message))
+    return copied
+
+
 def replay(suite, api_base, repeats=1):
     parsed = urlparse(api_base)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
@@ -267,7 +282,7 @@ def replay(suite, api_base, repeats=1):
     results = []
     for repeat in range(1, repeats + 1):
         for case in suite["cases"]:
-            history, session_id = [], str(uuid.uuid4())
+            history, session_id = initial_history(case), str(uuid.uuid4())
             for index, turn in enumerate(case["turns"], 1):
                 started = time.monotonic()
                 try:
@@ -299,6 +314,11 @@ def replay(suite, api_base, repeats=1):
                                     "model_attempts": getattr(error, "model_attempts", 0)})
                     # Do not continue downstream without the missing response.
                     break
+    for case in suite["cases"]:
+        first_rows = [row for row in results if row["case"] == case["id"] and row["turn"] == 1]
+        if case.get("initial_history"):
+            for row in first_rows:
+                row["initial_history"] = initial_history(case)
     summary = summarize(results)
     planned = sum(len(case["turns"]) for case in suite["cases"]) * repeats
     summary.update(planned_turns=planned, unattempted_turns=planned - len(results),

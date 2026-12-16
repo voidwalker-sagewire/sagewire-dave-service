@@ -1,0 +1,83 @@
+"""Keep dialogue context separate from evidence about an animal or operation.
+
+Structural source isolation, not a semantic or veterinary correctness oracle.
+No keyword blacklist decides what the user meant.
+"""
+import re
+
+
+def clarification_context(question, history):
+    """Retain questions only when an elliptical reply needs conversational context.
+
+    Prior assistant assertions never become evidence. Even an earlier question
+    can have a false premise; ambiguous confirmations must be clarified.
+    """
+    words = re.findall(r"\w+", question)
+    elliptical = bool(re.fullmatch(
+        r"\s*(?:yes|yeah|yep|no|nope|correct|right|that's right|that is right|"
+        r"the (?:first|second|other) one|both|neither|same one|that one)\s*[.!]?\s*",
+        question, re.I)) or bool(re.fullmatch(
+        r"\s*\d+(?:\.\d+)?\s*(?:lb|pounds|kg|°?[FC])?\s*[.!]?\s*", question, re.I)) or (len(words) <= 4 and not re.search(r"\d", question))
+    if (not elliptical or not history or not isinstance(history[-1], dict)
+            or history[-1].get("role") != "assistant"):
+        return None
+    text = history[-1].get("content", "")
+    if not isinstance(text, str):
+        return None
+    # Never retain the assertion before a question. Limit the retained context
+    # to question sentences, not the entire prior treatment recommendation.
+    questions = [m[1].strip().lstrip("*_>- `") for m in re.finditer(r"(?:^|(?<=[.!?\n]))\s*([^.!?\n]{1,400}\?)", text)]
+    questions = [q for q in questions if re.match(
+        r"(?:is|are|was|were|has|have|had|does|do|did|can|could|will|would|what|which|when|where|why|how|any)\b", q, re.I)]
+    if not questions:
+        return None
+    return {"kind": "prior_assistant_questions_only_not_patient_evidence",
+            "questions": questions[-3:], "ambiguous_confirmation": len(questions) != 1}
+
+
+def prior_user_report(document):
+    """Extract only the user part of a recognized saved Q/A conversation.
+
+    Unknown memory formats are omitted rather than treated as verified records.
+    A saved question is still a historical report, never a current patient fact.
+    """
+    if not isinstance(document, str) or not document.startswith("Q: "):
+        return None
+    question, separator, _ = document[3:].partition("\nA: ")
+    return question.strip() if separator and question.strip() else None
+
+
+FACT_PROVENANCE_RULES = """
+CASE FACT PROVENANCE:
+Before making any assertion about this animal, this operation, an action already
+performed or the rancher's intentions, find direct support in the quoted USER
+OBSERVATION LEDGER or an explicitly identified current animal record. A topic,
+a product name, a possible explanation or an earlier assistant suggestion is not
+such support. References describe general knowledge and labels, not this patient's
+findings, treatment history, facility access or plans.
+Interpret the whole clause, its subject and its object. Figurative speech about
+speaking, explaining or making a mistake is not a literal animal-treatment or
+slaughter plan. Do not infer a plan from an isolated action word. Conversely,
+retain an explicitly stated literal plan; do not discard it merely because the
+same word can be figurative. Ask briefly if intent truly remains ambiguous.
+Distinguish performed, proposed, hypothetical, negated and uncertain actions.
+Do not turn deworming into treatment failure or a recovery timeline when the
+user has not supplied timing and response. Do not turn inability to bring cattle
+to a chute into absence of a chute, or herd size into treated-animal count.
+An explicit correction supersedes the earlier value only for the identified
+animal and field. Retain the other animals' facts and preserve units. If animal
+identity or what was corrected is unclear, ask rather than silently merging.
+Earlier assistant statements have been excluded from model-facing history.
+A short confirmation may have PRIOR ASSISTANT QUESTIONS ONLY supplied for
+reference resolution. These questions are not findings; their premises may be
+wrong. If more than one question or an unsupported premise could be confirmed,
+ask which observation the user is affirming rather than recording all of them.
+Keep general possibilities explicitly conditional. Do not categorically rule
+out an emergency or supply an exhaustive 'only if' list from incomplete remote
+observations. State what is known, what remains uncertain and the supported next
+step without adding reassurance that the available facts do not establish.
+Before submitting, check every patient-specific clause against its actual user
+or record source. Omit unsupported additions, including ones introduced by an
+earlier assistant. This self-check and JSON validation do not certify clinical
+correctness. Keep the answer focused on the current question.
+"""

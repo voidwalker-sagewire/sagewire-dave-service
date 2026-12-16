@@ -19,12 +19,14 @@ from urllib.request import urlopen
 OVERLAYS = {
     "herdmate_vet_api.py": "herdmate_vet_api.py",
     "dave_conversation.py": "dave_conversation.py",
+    "dave_fact_provenance.py": "dave_fact_provenance.py",
     "dave_medications.py": "dave_medications.py",
     "dave_case_context.py": "dave_case_context.py",
     "dave_field_guidance.py": "dave_field_guidance.py",
     "tests/field_case_replay.py": "field_case_replay.py",
     "tests/server_case_worker.py": "server_case_worker.py",
     "tests/replay_model_adapter.py": "replay_model_adapter.py",
+    "tests/fact_retention_cases.json": "fact-retention-cases.json",
 }
 
 
@@ -41,7 +43,7 @@ def print_review_report(output, *, full=False, report_format="gzip"):
             "summary": report.get("summary"), "run_info": report.get("run_info"),
             "limitations": report.get("limitations", []) + [
                 "Compact transfer: supplied passage catalog remains in the original revised-results.json on the server."],
-            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "screening_flags", "error", "model_attempts", "validation_diagnostic") if k in t}
+            "turns": [{k: t[k] for k in ("case", "turn", "question", "status", "screening_flags", "error", "model_attempts", "validation_diagnostic", "initial_history", "review_criteria") if k in t}
                       | {"revised_response": {k: t.get("revised_response", {})[k] for k in
                          ("answer", "sources", "reply_origin", "model_attempts", "known_failure_flags")
                          if k in t.get("revised_response", {})}} for t in report["turns"]],
@@ -79,6 +81,27 @@ def replay_configuration(previous):
     return mounts, environment
 
 
+def select_replay_suite(code, selection):
+    """Select only a pinned synthetic fixture or the unchanged copied cases."""
+    code = Path(code)
+    if selection == "fact-retention":
+        content = (code / "fact-retention-cases.json").read_bytes()
+        suite = json.loads(content)
+        if suite.get("kind") != "synthetic_fact_retention_v1":
+            raise ValueError("Not the expected synthetic fact-retention fixture")
+        cases = suite.get("cases", [])
+        if not cases or len(cases) > 20 or not 1 <= sum(len(c.get("turns", [])) for c in cases) <= 48:
+            raise ValueError("Synthetic test size outside the bounded replay allowance")
+        (code / "suite.json").write_bytes(content)
+    elif selection == "previous":
+        content = (code / "suite.json").read_bytes()
+        suite = json.loads(content)
+    else:
+        raise ValueError("Unknown replay suite")
+    return {"selection": selection, "sha256": hashlib.sha256(content).hexdigest(),
+            "cases": len(suite["cases"]), "turns": sum(len(c["turns"]) for c in suite["cases"])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous-container", required=True)
@@ -87,6 +110,8 @@ def main():
     parser.add_argument("--full-report", action="store_true", help="Include the full supplied-passage catalog in the chat transfer")
     parser.add_argument("--report-format", choices=("gzip", "json"), default="gzip", help="Use json for readable copy/paste; gzip retains the compressed transfer")
     parser.add_argument("--model", choices=("claude-opus-5-5",), help="Opt-in stronger-model replay; production is untouched")
+    parser.add_argument("--suite", choices=("previous", "fact-retention"), default="previous",
+                        help="Replay the copied private cases or pinned new synthetic wording")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):
         raise SystemExit("A pinned 40-character source revision is required")
@@ -115,8 +140,11 @@ def main():
             content = response.read()
         (code / destination).write_bytes(content)
         hashes[destination] = hashlib.sha256(content).hexdigest()
+    selected_suite = select_replay_suite(code, args.suite)
+    print("Selected suite: " + json.dumps(selected_suite), flush=True)
     (output / "run-info.json").write_text(json.dumps({
         "source_revision": args.revision, "previous_container": args.previous_container,
+        "suite": selected_suite,
         "source_sha256": hashes, "model": environment.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001"),
         "model_profile": environment.get("DAVE_REPLAY_MODEL_PROFILE", "original-service-settings"),
         "comparison_baseline_revision": "54f5287ed920e36738b40cdb72565e5075d79c40",

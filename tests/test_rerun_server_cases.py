@@ -1,4 +1,7 @@
 import unittest
+import json
+from pathlib import Path
+import tempfile
 import rerun_server_cases as rerun
 
 
@@ -29,6 +32,23 @@ class RerunConfigurationTests(unittest.TestCase):
                 config["Mounts"][0]["Source"] = "/production/data"
             with self.subTest(change=change), self.assertRaises(ValueError):
                 rerun.replay_configuration(config)
+
+    def test_fresh_suite_selection_uses_pinned_fixture_without_altering_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = '{"cases": [{"turns": [{"question": "old"}]}]}'
+            fresh = (Path(__file__).parent / "fact_retention_cases.json").read_bytes()
+            (root / "suite.json").write_text(original)
+            (root / "fact-retention-cases.json").write_bytes(fresh)
+            previous = rerun.select_replay_suite(root, "previous")
+            self.assertEqual((root / "suite.json").read_text(), original)
+            selected = rerun.select_replay_suite(root, "fact-retention")
+            self.assertEqual(selected["turns"], 26)
+            self.assertNotEqual(previous["sha256"], selected["sha256"])
+            self.assertEqual((root / "suite.json").read_bytes(), fresh)
+            self.assertEqual((root / "fact-retention-cases.json").read_bytes(), fresh)
+            with self.assertRaises(ValueError):
+                rerun.select_replay_suite(root, "arbitrary")
 
 
 if __name__ == "__main__":

@@ -49,6 +49,7 @@ from dave_conversation import (
     parse_grounded_answer, model_history,
     reply_tool, extract_reply_input, REPLY_TOOL_NAME,
 )
+from dave_fact_provenance import prior_user_report
 from dave_medications import (
     medication_context, medication_references, medication_instructions,
     product_information_reply, past_use_clarification,
@@ -93,7 +94,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-10"
+CONVERSATION_POLICY_REVISION = "field-evidence-11"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -868,11 +869,14 @@ async def ask_vet(q: VetQuestion):
 
     past_case_summaries = []
     if past_cases:
-        mem_ctx = "\n\n--- PRIOR FIELD CONVERSATIONS (unverified, not clinical evidence) ---"
+        mem_ctx = "\n\n--- HISTORICAL USER REPORTS (not current findings or clinical evidence) ---"
         for doc, meta in past_cases:
+            reported_question = prior_user_report(doc)
+            if not reported_question:
+                continue
             ts = meta.get("timestamp", "")[:10]
-            mem_ctx += f"\n[{ts}] {doc}\n"
-            past_case_summaries.append(f"{ts}: {doc[:100]}...")
+            mem_ctx += f"\n[{ts}] Historical user report (not a current finding): {reported_question}\n"
+            past_case_summaries.append(f"{ts}: {reported_question[:100]}...")
         dynamic_system += mem_ctx
 
     # Build conversation

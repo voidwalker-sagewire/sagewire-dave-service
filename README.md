@@ -115,7 +115,7 @@ access to the intended veterinary corpus and model credential. Do not point it
 at a writable production memory collection: use a separate Chroma data copy.
 The replay uses no animal sheet or real user identity, which disables memory
 read/write under the revised policy. It refuses known production URLs and
-checks `conversation_policy_revision=field-evidence-10` before sending questions.
+checks `conversation_policy_revision=field-evidence-11` before sending questions.
 
 Each conversation starts fresh and uses the **newly generated** answers as its
 history. Old AI answers are retained only for side-by-side review. Repeated runs
@@ -279,3 +279,21 @@ For a readable private review transfer, the isolated replay launcher supports
 alongside the actual answers and their origins. The default compressed transfer
 is still available. A reply marked `guarded_reference` after a treatment-decision
 boundary is a reviewed reference response, not model approval or a clinical pass.
+
+
+Fact-provenance revision (`field-evidence-11`) sends user reports rather than
+previous assistant assertions to the generator. Short confirmations receive
+bounded prior-question context, explicitly not verified findings. Recognized
+saved Q/A memories contribute their user report only. Unknown memory formats
+are omitted. Current records, references and the user ledger retain their
+separate roles. This source isolation is not a semantic or clinical guarantee.
+
+For fresh synthetic scenarios, add `--suite fact-retention` to the pinned
+isolated replay launcher (with `--model claude-opus-5-5` for the tested provider
+transport). This selects 12 cases/26 turns, including intentional assistant-history
+contamination, literal/figurative wording, corrections across animals, ambiguous
+confirmations and proposed versus performed actions. The report carries review
+criteria and explicit seed history for manual answer assessment. No automated
+clinical passes are assigned. The standard `--suite previous` keeps the copied
+private cases. Each replay still uses a separate DB, a preflight and the existing
+$15 estimated-token budget for Opus.

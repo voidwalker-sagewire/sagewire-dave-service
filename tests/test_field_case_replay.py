@@ -145,6 +145,26 @@ Old answer two.
         self.assertEqual(report["summary"]["clinical_passes"], 0)
         self.assertEqual(report["summary"]["clinical_review"], "not_performed")
 
+    def test_synthetic_seed_is_sent_once_and_followups_use_new_answers(self):
+        suite = self.suite()
+        seed = [{"role": "user", "content": "Earlier user fact"},
+                {"role": "assistant", "content": "Intentional test invention"}]
+        suite["cases"][0]["initial_history"] = seed
+        calls = []
+        def request(url, payload=None):
+            if payload is None:
+                return {"conversation_policy_revision": replay.POLICY_REVISION}
+            calls.append(json.loads(json.dumps(payload)))
+            return {"answer": "New answer", "conversation_policy_revision": replay.POLICY_REVISION}
+        with patch.object(replay, "request_json", side_effect=request):
+            report = replay.replay(suite, "http://127.0.0.1:5006")
+        self.assertEqual(calls[0]["conversation_history"], seed)
+        self.assertEqual(calls[1]["conversation_history"][-1]["content"], "New answer")
+        self.assertEqual(len(calls[1]["conversation_history"]), 4)
+        self.assertEqual(len(seed), 2)
+        self.assertEqual(report["turns"][0]["initial_history"], seed)
+        self.assertTrue(report["summary"]["replay_complete"])
+
 
 if __name__ == "__main__":
     unittest.main()

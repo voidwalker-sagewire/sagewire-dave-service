@@ -84,7 +84,7 @@ def main():
         # Passing this is a format check, not a clinical approval.
         questions = suite["cases"][0]["turns"][:4 if profile else 1]
         print(f"Checking {len(questions)} live reply formats before starting the full replay...", flush=True)
-        checks, preflight_history = [], []
+        checks, preflight_history = [], field_case_replay.initial_history(suite["cases"][0])
         for turn in questions:
             checked = field_case_replay.request_json("http://127.0.0.1:5005/vet/ask", {
                 "question": turn["question"], "operation": "RegressionReplay", "user_id": "default",

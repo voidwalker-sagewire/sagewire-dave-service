@@ -68,18 +68,15 @@ def extract_reply_input(response):
 
 
 def model_history(history):
-    """Old citations have turn-local meanings; never recycle them as evidence.
+    """Send user reports only; prior model assertions cannot become patient facts.
 
-    Transform a copy for the provider, preserving user text and stored/UI history.
+    The original/UI history is untouched. Limited question context for elliptical
+    confirmations is supplied separately by the provenance policy, never as a
+    prior assistant clinical assertion or verified observation.
     """
-    result = []
-    for message in history:
-        content = message["content"]
-        if message["role"] == "assistant":
-            content = re.sub(r"\[(?:V?\d+)(?:\s*[,–-]\s*V?\d+)*\]", "", content).strip()
-        if content:
-            result.append({"role": message["role"], "content": content})
-    return result
+    return [{"role": "user", "content": message["content"]}
+            for message in history if message.get("role") == "user"
+            and isinstance(message.get("content"), str) and message["content"].strip()]
 
 
 def clean_history(history):

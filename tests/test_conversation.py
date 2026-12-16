@@ -61,13 +61,13 @@ class ConversationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             parse_grounded_answer(raw, {"V1": "one", "V4": "four"})
 
-    def test_model_history_removes_turn_local_citations_only_from_assistant_copy(self):
+    def test_model_history_excludes_assistant_assertions_without_changing_ui_history(self):
         history = [{"role": "user", "content": "Label [1], 10 mL."},
                    {"role": "assistant", "content": "Fact [1] and [V4]. 10 mL."}]
         original = json.loads(json.dumps(history))
         result = model_history(history)
         self.assertEqual(result[0], history[0])
-        self.assertEqual(result[1]["content"], "Fact  and . 10 mL.")
+        self.assertEqual(result, [history[0]])
         self.assertEqual(history, original)
 
     def test_truncated_or_wrong_tool_output_is_rejected(self):

@@ -1,4 +1,4 @@
-# Field evidence and conversation — field-evidence-10
+# Field evidence and conversation — field-evidence-11
 
 Status: draft; production unchanged. Field-evidence-10 live replay pending.
 
@@ -227,3 +227,43 @@ claims. Several important scenarios never reached their later turns. It is not
 valid to conclude that Opus has passed, failed clinically, or is better overall
 from this incomplete run. Finish the transport-compatible replay, review the
 actual answers and supplied passages, then evaluate fresh cases before release.
+
+
+## Fact provenance revision (December 16, 2026)
+
+The completed schema-transport Opus replay produced 52 accepted answers, 35
+model-generated and 17 deterministic, with no format retries. Its zero screening
+flags missed a speech idiom turned into a slaughter plan, propagation of that
+plan in later assistant answers, invented operation constraints, and categorical
+reassurance from incomplete observations. This revision addresses the source
+boundary rather than adding output-phrase exceptions.
+
+Model-facing dialogue now includes user messages only. UI/client conversation
+history remains intact. A small short-reply resolver can supply up to three
+question sentences from the preceding assistant answer, without its preceding
+assertions. That context is explicitly not patient evidence; multiple questions
+require clarification before a yes/no is treated as a finding. Questions may
+contain false premises, so this restriction is not a semantic verifier. Number
+and Markdown question context are supported. Recognized saved Q/A memories
+contribute only the user report with an explicit historical/unverified label;
+unknown memory formats are omitted instead of promoted to records.
+
+A shared fact-provenance policy asks the generator to check patient-specific
+claims against the user ledger/current record, preserve literal versus figurative
+intent, proposed versus performed actions, corrections by animal/field, negation,
+units and unknown timelines. References do not prove this patient's history or
+facilities. The policy also disallows categorical emergency exclusions based on
+incomplete remote observations. These model instructions require live evaluation;
+offline source-isolation tests do not demonstrate language comprehension.
+
+The fresh fixture contains 12 synthetic scenarios and 26 turns. It includes literal
+slaughter as a positive control, alternative figurative language, seeded false
+assistant claims, two-animal weight corrections, facility-access constraints,
+unknown products, single/multiple-question confirmations, hypothetical symptoms
+and deworming without elapsed recovery data. No original private transcript is
+published in that fixture. The replay selector records the exact suite SHA-256,
+criteria and seed history, uses the copied separate DB and unchanged Opus JSON
+transport, and keeps the $15 estimated-token guard. Review actual answers against
+both the criteria and references; flag absence remains no clinical approval.
+
+Deployment and the live fresh-scenario result remain pending at preparation.

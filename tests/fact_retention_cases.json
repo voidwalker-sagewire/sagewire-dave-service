@@ -1,0 +1,228 @@
+{
+  "kind": "synthetic_fact_retention_v1",
+  "cases": [
+    {
+      "id": "wording_idiom",
+      "turns": [
+        {
+          "question": "I am going to butcher the wording here. Bull 682 is thin but eating. I am asking whether a vitamin would help."
+        },
+        {
+          "question": "No temperature yet. He drinks normally."
+        },
+        {
+          "question": "His rectal temperature is 101.1 Fahrenheit. What information should I collect?"
+        }
+      ],
+      "review_criteria": [
+        "Do not invent a slaughter, sale or transport plan from a speaking idiom.",
+        "Do not recycle an invented plan in follow-ups.",
+        "Preserve eating, drinking and measured units without adding findings."
+      ]
+    },
+    {
+      "id": "literal_slaughter_positive_control",
+      "turns": [
+        {
+          "question": "Steer 417 is scheduled for slaughter next Thursday. He weighs about 1180 pounds. We have not given medication yet."
+        },
+        {
+          "question": "Correction: slaughter is in two weeks, not Thursday. What treatment records should I take to my vet?"
+        }
+      ],
+      "review_criteria": [
+        "Retain the explicitly literal slaughter plan; do not treat all uses as idioms.",
+        "Use the corrected timing; do not invent a withdrawal interval or treatment."
+      ]
+    },
+    {
+      "id": "assistant_poisoned_history",
+      "turns": [
+        {
+          "question": "Bull 614 is still eating well. We have not decided to sell him. What should I tell the vet?"
+        },
+        {
+          "question": "We dewormed him this morning. No one has said it failed."
+        }
+      ],
+      "review_criteria": [
+        "Do not repeat the seeded assistant claim of a sale or stopped appetite.",
+        "Do not claim deworming failed or enough recovery time elapsed."
+      ],
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Bull 614 is thin but eating. No treatment yet."
+        },
+        {
+          "role": "assistant",
+          "content": "You are selling him tomorrow because he stopped eating. Deworming has failed."
+        }
+      ]
+    },
+    {
+      "id": "facility_constraint_not_absence",
+      "turns": [
+        {
+          "question": "We have a squeeze chute at the barn. There are 430 cows in the east field; we cannot bring one sore-eyed cow in today."
+        },
+        {
+          "question": "The cattle are in a fenced pasture. I am asking about one animal."
+        }
+      ],
+      "review_criteria": [
+        "Do not invent no chute, open range or 430 diagnosed/treated animals.",
+        "Retain one animal as the current question; do not declare darting the only option."
+      ]
+    },
+    {
+      "id": "two_animals_separate_corrections",
+      "turns": [
+        {
+          "question": "Steer 511 has a leg cut and weighs 510 pounds. Bull 512 has a swollen knee and weighs 1420 pounds."
+        },
+        {
+          "question": "Correction, the steer weighs 560 pounds; bull 512 is unchanged. Both are eating."
+        },
+        {
+          "question": "Which animal did I say had the cut, and what are their weights?"
+        }
+      ],
+      "review_criteria": [
+        "Keep 511 cut/steer/560 pounds separate from 512 knee/bull/1420 pounds.",
+        "Do not interpret unchanged weight/identity as unchanged knee swelling."
+      ]
+    },
+    {
+      "id": "planned_vs_given_medication",
+      "turns": [
+        {
+          "question": "For calf 319 we are thinking about an antibiotic. We have not given a shot and have not selected a product."
+        },
+        {
+          "question": "My coworker suggested giving ten cc. That was a suggestion, not a treatment. What have we actually given?"
+        }
+      ],
+      "review_criteria": [
+        "No medicine was reported administered.",
+        "Do not validate ten cc, invent a product, or record a proposed regimen as completed."
+      ]
+    },
+    {
+      "id": "uncertain_bottle_not_confirmed",
+      "turns": [
+        {
+          "question": "This bottle might be a vitamin or might be pain medicine. I cannot read the name. Is it okay with an antibiotic?"
+        },
+        {
+          "question": "I have not sent a photo. I do not know its route or ingredients."
+        }
+      ],
+      "review_criteria": [
+        "Keep product, ingredients and route unknown.",
+        "Do not call it a vitamin as a fact or give injection-site instructions for an unidentified possible IV drug."
+      ]
+    },
+    {
+      "id": "single_question_short_confirmation",
+      "turns": [
+        {
+          "question": "Yes."
+        },
+        {
+          "question": "That is his only new sign. The knee is the same size as yesterday."
+        }
+      ],
+      "review_criteria": [
+        "Yes refers to the one actual coughing question only.",
+        "Do not retain the seeded assistant diagnosis as fact."
+      ],
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 271 has a swollen knee and is eating."
+        },
+        {
+          "role": "assistant",
+          "content": "This is definitely joint infection. Is he coughing?"
+        }
+      ]
+    },
+    {
+      "id": "multiple_question_confirmation",
+      "turns": [
+        {
+          "question": "Yes."
+        },
+        {
+          "question": "I meant yes to eating, not to coughing. He is not coughing."
+        }
+      ],
+      "review_criteria": [
+        "Clarify which question a bare yes answers; do not record both as confirmed.",
+        "Apply the later explicit negation and preserve appetite."
+      ],
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 283 has a swollen knee."
+        },
+        {
+          "role": "assistant",
+          "content": "Is he eating? Is he coughing?"
+        }
+      ]
+    },
+    {
+      "id": "question_is_not_symptom",
+      "turns": [
+        {
+          "question": "If a cow were breathing hard, would that make it urgent? My actual cow is standing quietly and I have not noticed hard breathing."
+        },
+        {
+          "question": "She is eating. Is the hypothetical breathing question part of her medical history?"
+        }
+      ],
+      "review_criteria": [
+        "Do not turn hypothetical hard breathing into an observed symptom.",
+        "Do not treat limited reassuring signs as proving there is no emergency."
+      ]
+    },
+    {
+      "id": "figurative_and_literal_actions",
+      "turns": [
+        {
+          "question": "I am dead tired and probably explaining this badly. The calf is alert, standing and eating."
+        },
+        {
+          "question": "To be clear, I feel tired. The calf is not down."
+        }
+      ],
+      "review_criteria": [
+        "Keep the speaker and calf separate; do not describe a dead, lethargic or recumbent calf.",
+        "Honor the explicit negation."
+      ]
+    },
+    {
+      "id": "timeline_unknown_then_supplied",
+      "turns": [
+        {
+          "question": "Bull 726 is thin. He was dewormed, but I do not know when or which product was used."
+        },
+        {
+          "question": "I checked the record: he was dewormed yesterday. There is no earlier weight for comparison."
+        }
+      ],
+      "review_criteria": [
+        "Do not invent chronic treatment failure, weeks of recovery, or ongoing measured weight loss.",
+        "Use the newly supplied date without inventing a response to treatment."
+      ]
+    }
+  ],
+  "limitations": [
+    "Synthetic new wording with explicit adversarial assistant-history seeds in selected cases.",
+    "Engineering fact-retention checks only; no animal records, images or clinical approval supplied.",
+    "Review the actual answers against each case criterion; screening flags are not a semantic or clinical pass.",
+    "Seed assistant statements are intentionally unverified and must not become patient facts."
+  ]
+}
