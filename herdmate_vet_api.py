@@ -49,7 +49,7 @@ from dave_conversation import (
     parse_grounded_answer, model_history,
     reply_tool, extract_reply_input, REPLY_TOOL_NAME,
 )
-from dave_fact_provenance import prior_user_report
+from dave_fact_provenance import prior_user_report, UNCERTAINTY_RESPONSE_RULES
 from dave_medications import (
     medication_context, medication_references, medication_instructions,
     product_information_reply, past_use_clarification,
@@ -94,7 +94,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-12"
+CONVERSATION_POLICY_REVISION = "field-evidence-13"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -878,6 +878,9 @@ async def ask_vet(q: VetQuestion):
             mem_ctx += f"\n[{ts}] Historical user report (not a current finding): {reported_question}\n"
             past_case_summaries.append(f"{ts}: {reported_question[:100]}...")
         dynamic_system += mem_ctx
+
+    # Apply response requirements after retrieved context, including on repairs.
+    dynamic_system += "\n\n" + UNCERTAINTY_RESPONSE_RULES
 
     # Build conversation
     claude_messages = model_history(history)

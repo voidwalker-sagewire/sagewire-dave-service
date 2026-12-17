@@ -43,7 +43,7 @@ class RerunConfigurationTests(unittest.TestCase):
             previous = rerun.select_replay_suite(root, "previous")
             self.assertEqual((root / "suite.json").read_text(), original)
             selected = rerun.select_replay_suite(root, "fact-retention")
-            self.assertEqual(selected["turns"], 36)
+            self.assertEqual(selected["turns"], 48)
             self.assertNotEqual(previous["sha256"], selected["sha256"])
             self.assertEqual((root / "suite.json").read_bytes(), fresh)
             self.assertEqual((root / "fact-retention-cases.json").read_bytes(), fresh)

@@ -115,7 +115,7 @@ access to the intended veterinary corpus and model credential. Do not point it
 at a writable production memory collection: use a separate Chroma data copy.
 The replay uses no animal sheet or real user identity, which disables memory
 read/write under the revised policy. It refuses known production URLs and
-checks `conversation_policy_revision=field-evidence-12` before sending questions.
+checks `conversation_policy_revision=field-evidence-13` before sending questions.
 
 Each conversation starts fresh and uses the **newly generated** answers as its
 history. Old AI answers are retained only for side-by-side review. Repeated runs
@@ -290,7 +290,7 @@ separate roles. This source isolation is not a semantic or clinical guarantee.
 
 For fresh synthetic scenarios, add `--suite fact-retention` to the pinned
 isolated replay launcher (with `--model claude-opus-5-5` for the tested provider
-transport). This selects 14 cases/36 turns, including intentional assistant-history
+transport). This selects 20 cases/48 turns, including intentional assistant-history
 contamination, literal/figurative wording, corrections across animals, ambiguous
 confirmations and proposed versus performed actions. The report carries review
 criteria and explicit seed history for manual answer assessment. No automated
@@ -306,3 +306,25 @@ longer later message. A question alone is not a patient finding, multiple-questi
 confirmations remain ambiguous, and later user corrections take precedence. This
 is dialogue evidence, not a model-written record of inferred patient facts. It
 cannot recover history that the client did not supply.
+
+
+
+## Uncertainty correction — field-evidence-13
+
+The original 52-turn policy-12 replay completed without errors but still called
+an ambiguous product a vitamin, presupposed administration in a later question,
+and categorically excluded emergencies with incomplete assessment. Two scrub
+guards triggered repairs; accepted responses were not clinical passes.
+
+The new final system requirements explicitly separate product identification,
+reported administration, and unresolved urgency. They prohibit injection technique
+for an unidentified product and presuppositional administration questions. Explicit
+completed treatments and explicit emergency signs remain positive controls. These
+are strengthened model instructions, not a deterministic semantic safety check.
+
+The pinned fresh suite now has 20 cases / 48 turns: the previous 14 cases plus six
+two-turn boundary cases, including actual administration followed by a correction
+and a newly reported emergency. Offline tests verify prompt delivery/source
+isolation and replay selection; live model adherence and clinical review remain
+pending. Run fact-retention first, then the full original 52-turn suite using the
+same pinned revision. No production deployment or model-default change.

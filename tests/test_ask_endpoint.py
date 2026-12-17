@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-12")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-13")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -382,7 +382,7 @@ class AskEndpointTests(unittest.TestCase):
             ]}, {"parts": [{"text": "What units was that measured in?", "source_ids": []}]})
         self.assertNotIn(poisoned, json.dumps(model.kwargs))
         self.assertIn("bull 682 is thin and eating", model.kwargs["system"])
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-12")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-13")
 
     def test_saved_assistant_answer_is_not_inserted_into_model_system_prompt(self):
         response = self.tool_response("What changed?")
@@ -412,8 +412,25 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn('"questions": ["Is he coughing?"]', system)
         self.assertNotIn("definitely joint infection", system)
         self.assertNotIn("cough is confirmed", json.dumps(model.kwargs["messages"]))
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-12")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-13")
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UncertaintyPromptBoundaryTests(unittest.TestCase):
+    run_ask = AskEndpointTests.run_ask
+    def test_final_requirements_reach_provider_after_context(self):
+        from dave_fact_provenance import UNCERTAINTY_RESPONSE_RULES
+        history = [{"role": "user", "content": "If I gave vita-meg, could I use an antibiotic?"},
+                   {"role": "assistant", "content": "You already gave a vitamin and this is not an emergency."}]
+        _, _, _, _, model = self.run_ask({
+            "question": "The bottle is unreadable; no shot has been given. What is known?",
+            "conversation_history": history,
+        }, {"parts": [{"text": "The product is unidentified and no shot was reported given.", "source_ids": []}]})
+        call = model.kwargs
+        self.assertTrue(call['system'].endswith(UNCERTAINTY_RESPONSE_RULES))
+        dialogue = json.dumps(call['messages'])
+        self.assertIn('no shot has been given', dialogue)
+        self.assertNotIn('You already gave a vitamin', dialogue)

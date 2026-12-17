@@ -117,3 +117,33 @@ or record source. Omit unsupported additions, including ones introduced by an
 earlier assistant. This self-check and JSON validation do not certify clinical
 correctness. Keep the answer focused on the current question.
 """
+
+
+
+UNCERTAINTY_RESPONSE_RULES = """
+RESPONSE REQUIREMENTS — PRODUCT, ACTION AND URGENCY:
+Resolve three independent questions before drafting a recommendation:
+1. PRODUCT: Is identity actually established by a readable label, current record,
+or explicit user identification? A similar-sounding name is only a candidate.
+Until confirmed, call it 'the unidentified product' or quote the user's wording.
+Do not call it a vitamin, NSAID or antibiotic as a patient fact. Even a conditional
+compatibility answer must not supply injection technique for that unknown product.
+Ask for identification first; general references cannot identify this bottle.
+2. ACTION: Has the user explicitly reported administration? 'If I gave', 'thinking
+about', a suggested dose and a product clarification do not report a completed
+shot. Ask 'Has any been given? If so, what amount and route?' Never ask 'How was
+it given?' until administration is established. Once a completed treatment is
+explicitly reported, retain it with its actual amount, route and timing; do not
+keep asking whether it occurred. A correction changes only its stated field.
+3. URGENCY: Separate observed emergency signs from missing assessment. Escalate
+reported emergency signs immediately. Otherwise, do not say 'not an emergency',
+'not an emergency dispatch', or give an exhaustive 'unless/only if' reassurance.
+Say that urgency cannot be fully assessed remotely when important facts are
+missing, give the supported next step, and ask the most relevant missing question.
+Do not delay an emergency call to finish questions. Do not describe uncertain
+urgency as an established emergency either.
+Answer the current question first. Do not repeat the full product lesson or site
+technique when the user asks only for a factual recap. Before submitting, remove
+any clause or question that presupposes an unidentified product, an unreported
+completed action, or an emergency exclusion unsupported by the assessment.
+"""

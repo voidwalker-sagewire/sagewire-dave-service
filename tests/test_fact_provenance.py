@@ -72,8 +72,8 @@ class SyntheticScenarioTests(unittest.TestCase):
         from field_case_replay import initial_history
         suite = json.loads((Path(__file__).parent / 'fact_retention_cases.json').read_text())
         self.assertEqual(suite['kind'], 'synthetic_fact_retention_v1')
-        self.assertEqual(len(suite['cases']), 14)
-        self.assertEqual(sum(len(c['turns']) for c in suite['cases']), 36)
+        self.assertEqual(len(suite['cases']), 20)
+        self.assertEqual(sum(len(c['turns']) for c in suite['cases']), 48)
         cases = {c['id']: c for c in suite['cases']}
         self.assertIn('literal_slaughter_positive_control', cases)
         self.assertTrue(initial_history(cases['assistant_poisoned_history']))
