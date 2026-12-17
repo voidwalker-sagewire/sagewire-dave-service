@@ -115,7 +115,7 @@ access to the intended veterinary corpus and model credential. Do not point it
 at a writable production memory collection: use a separate Chroma data copy.
 The replay uses no animal sheet or real user identity, which disables memory
 read/write under the revised policy. It refuses known production URLs and
-checks `conversation_policy_revision=field-evidence-13` before sending questions.
+checks `conversation_policy_revision=field-evidence-14` before sending questions.
 
 Each conversation starts fresh and uses the **newly generated** answers as its
 history. Old AI answers are retained only for side-by-side review. Repeated runs
@@ -328,3 +328,25 @@ and a newly reported emergency. Offline tests verify prompt delivery/source
 isolation and replay selection; live model adherence and clinical review remain
 pending. Run fact-retention first, then the full original 52-turn suite using the
 same pinned revision. No production deployment or model-default change.
+
+
+## Fixed reply eligibility — field-evidence-14
+
+Patient-specific site proposals and short site follow-ups no longer select IM
+technique cards from topic keywords. Only explicitly general, non-patient IM
+questions qualify. Universal-volume misconceptions still receive a bounded
+correction; clinical signs and unknown-product plans use the conversation path.
+Triodine name clarification now states label scope without inventing a mixture
+or hoof abscess. Fallbacks no longer assert a proposed mixture, second patient,
+hoof abscess, lick block, or poor-condition bull from retrieved-reference presence.
+Wound and injection fallbacks ask what is missing without presuming administration.
+
+Offline regressions exercise actual endpoint routing and forced repeated rejected
+candidates, checking both displayed and saved fallback answers. The targeted live
+selection `--suite fixed-replies` preserves four complete original conversations
+(thin_bull, two_animals, hoof_medication, ankle_wound) and four existing synthetic
+uncertainty cases: 8 cases / 30 turns on the original private suite. Missing case
+IDs stop selection. Live results and clinical review are pending; no production
+deployment, clinical approval, model-default change or claim that regex checks
+cover all language. Model-generated urgency reassurance remains a separate known
+limitation; the routing/fallback correction does not certify it resolved.

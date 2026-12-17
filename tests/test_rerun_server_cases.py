@@ -50,6 +50,25 @@ class RerunConfigurationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rerun.select_replay_suite(root, "arbitrary")
 
+    def test_targeted_selection_keeps_original_turns_and_fails_on_missing_case(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [{"id": name, "turns": [{"question": name + " original wording"}]} for name in
+                     ("thin_bull", "two_animals", "hoof_medication", "ankle_wound", "unrelated")]
+            original = json.dumps({"cases": cases})
+            (root / "suite.json").write_text(original)
+            fresh = (Path(__file__).parent / "fact_retention_cases.json").read_bytes()
+            (root / "fact-retention-cases.json").write_bytes(fresh)
+            selected = rerun.select_replay_suite(root, "fixed-replies")
+            result = json.loads((root / "suite.json").read_bytes())
+            self.assertEqual(selected["cases"], 8)
+            self.assertEqual(selected["turns"], 12)
+            self.assertEqual(result["cases"][:4], cases[:4])
+            self.assertEqual((root / "fact-retention-cases.json").read_bytes(), fresh)
+            (root / "suite.json").write_text('{"cases": []}')
+            with self.assertRaises(ValueError):
+                rerun.select_replay_suite(root, "fixed-replies")
+
 
 if __name__ == "__main__":
     unittest.main()

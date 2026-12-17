@@ -93,6 +93,20 @@ def select_replay_suite(code, selection):
         if not cases or len(cases) > 20 or not 1 <= sum(len(c.get("turns", [])) for c in cases) <= 48:
             raise ValueError("Synthetic test size outside the bounded replay allowance")
         (code / "suite.json").write_bytes(content)
+    elif selection == "fixed-replies":
+        # Keep private original turns unchanged; select complete conversations.
+        original = json.loads((code / "suite.json").read_bytes())
+        fresh = json.loads((code / "fact-retention-cases.json").read_bytes())
+        original_ids = {"thin_bull", "two_animals", "hoof_medication", "ankle_wound"}
+        fresh_ids = {"proposed_route_not_completed", "uncertain_soundalike",
+                     "urgency_missing_assessment", "clarified_product_not_administered"}
+        selected = [c for c in original["cases"] if c["id"] in original_ids]
+        selected += [c for c in fresh["cases"] if c["id"] in fresh_ids]
+        if {c["id"] for c in selected} != original_ids | fresh_ids:
+            raise ValueError("Missing targeted original or synthetic case; nothing started")
+        suite = {"kind": "fixed_reply_regression_v1", "cases": selected}
+        content = json.dumps(suite, ensure_ascii=False).encode()
+        (code / "suite.json").write_bytes(content)
     elif selection == "previous":
         content = (code / "suite.json").read_bytes()
         suite = json.loads(content)
@@ -110,7 +124,7 @@ def main():
     parser.add_argument("--full-report", action="store_true", help="Include the full supplied-passage catalog in the chat transfer")
     parser.add_argument("--report-format", choices=("gzip", "json"), default="gzip", help="Use json for readable copy/paste; gzip retains the compressed transfer")
     parser.add_argument("--model", choices=("claude-opus-5-5",), help="Opt-in stronger-model replay; production is untouched")
-    parser.add_argument("--suite", choices=("previous", "fact-retention"), default="previous",
+    parser.add_argument("--suite", choices=("previous", "fact-retention", "fixed-replies"), default="previous",
                         help="Replay the copied private cases or pinned new synthetic wording")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.revision):

@@ -10,23 +10,23 @@ class FieldGuidanceTests(unittest.TestCase):
         ids = {meta["source"]: f"V{i}" for i, (_, meta) in enumerate(references, 1)}
         return field_information_reply(question, context, ids, image_present=image), references
 
-    def test_neck_sites_and_dose_splitting_do_not_approve_total_dose(self):
-        reply, references = self.reply("Can I use both sides of the neck or the shoulder?")
+    def test_explicit_general_im_question_keeps_reference_card(self):
+        reply, references = self.reply("In general, where are routine cattle IM injections placed in the neck?")
         self.assertIn("both sides of the neck", reply["answer"])
-        self.assertRegex(reply["answer"], r"10 mL per[ -]site")
-        self.assertIn("total dose can be divided", reply["answer"])
-        self.assertIn("haven't verified the total dose", reply["answer"])
+        self.assertIn("10 mL per site", reply["answer"])
+        self.assertIn("do not identify a product", reply["answer"])
         self.assertEqual(references[0][1]["source"], BQA)
 
-    def test_proposed_large_sites_get_limit_without_new_dose_arithmetic(self):
-        reply, _ = self.reply("Would 18 on each side of the neck and the rest in the shoulder work?")
-        self.assertRegex(reply["answer"], r"10 mL per[ -]site")
-        self.assertNotIn("36 mL", reply["answer"])
-        self.assertNotIn("give 18", reply["answer"].lower())
-
-    def test_absent_image_is_not_approved_and_present_image_goes_to_model(self):
-        reply, _ = self.reply("Is here a good location?")
-        self.assertIn("don't have an image", reply["answer"])
+    def test_patient_plans_and_missing_images_require_conversation_path(self):
+        for question in (
+            "Can I use both sides of the neck or the shoulder?",
+            "Would 18 on each side of the neck and the rest in the shoulder work?",
+            "My coworker suggested 10 cc in the neck for bull 809. No product has been selected and no shot has been given.",
+            "Is here a good location?",
+            "In general, should I inject this unknown product IM in his neck?",
+        ):
+            with self.subTest(question=question):
+                self.assertIsNone(self.reply(question)[0])
         self.assertIsNone(self.reply("Is here a good location?", image=True)[0])
 
     def test_new_symptoms_darting_intervals_and_drug_combinations_are_not_technique_lookups(self):
@@ -71,14 +71,28 @@ class FieldGuidanceTests(unittest.TestCase):
         self.assertIn("not a universal treatment dose", reply["answer"])
         self.assertNotIn("3/4-inch", reply["answer"])
 
-    def test_neck_followups_answer_the_specific_site_and_volume_question(self):
-        initial, _ = self.reply("Can I use both sides of the neck?")
-        shoulder, _ = self.reply("Did you mean the front shoulder?")
-        volume, _ = self.reply("Should I put 22/22 in the neck and the rest in the shoulder?")
-        self.assertEqual(len({r["answer"] for r in (initial, shoulder, volume)}), 3)
-        self.assertIn("22 mL", volume["answer"])
-        self.assertIn("not the chest", shoulder["answer"])
+    def test_short_site_followups_require_conversation_path(self):
+        for q in ("Can I use both sides of the neck?", "Did you mean the front shoulder?",
+                  "Should I put 22/22 in the neck and the rest in the shoulder?"):
+            with self.subTest(question=q):
+                self.assertIsNone(self.reply(q)[0])
 
+    def test_fallbacks_do_not_turn_reference_topics_into_patient_facts(self):
+        from dave_field_guidance import guarded_fallback, TRIODINE
+        for question in ("Bull 933 has a fetlock laceration. What pain medicine?",
+                         "What is Triodine-7?", "I am worried about bloat.",
+                         "No product selected and no shot given. What route?"):
+            context = build_case_context(question, [])
+            references = field_references(context)
+            ids = {meta["source"]: f"V{i}" for i, (_, meta) in enumerate(references, 1)}
+            # Deliberately supply an unrelated retrieved label as a poisoning control.
+            ids[TRIODINE] = "V99"
+            reply = guarded_fallback(question, context, ids)["answer"]
+            self.assertNotIn("the proposed mixture", reply)
+            self.assertNotIn("that wound mixture", reply)
+            self.assertNotIn("the hoof abscess", reply)
+            self.assertNotIn("two animals", reply)
+            self.assertNotIn("lick block", reply)
 
 if __name__ == "__main__":
     unittest.main()

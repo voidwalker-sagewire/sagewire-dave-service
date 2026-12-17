@@ -111,7 +111,7 @@ class AskEndpointTests(unittest.TestCase):
                 question="A bull has a hoof abscess; how should I clean the wound?")))
         self.assertEqual(model.call_count, 2)
         self.assertEqual(result.reply_origin, "guarded_reference")
-        self.assertIn("can't approve", result.answer)
+        self.assertIn("can't determine wound depth", result.answer)
         self.assertIn("Don't put peroxide", result.answer)
         self.assertTrue(result.sources)
         self.assertNotIn("are reasonable", save.call_args.kwargs["answer"])
@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-13")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-14")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -382,7 +382,7 @@ class AskEndpointTests(unittest.TestCase):
             ]}, {"parts": [{"text": "What units was that measured in?", "source_ids": []}]})
         self.assertNotIn(poisoned, json.dumps(model.kwargs))
         self.assertIn("bull 682 is thin and eating", model.kwargs["system"])
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-13")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-14")
 
     def test_saved_assistant_answer_is_not_inserted_into_model_system_prompt(self):
         response = self.tool_response("What changed?")
@@ -412,7 +412,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn('"questions": ["Is he coughing?"]', system)
         self.assertNotIn("definitely joint infection", system)
         self.assertNotIn("cough is confirmed", json.dumps(model.kwargs["messages"]))
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-13")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-14")
 
 
 if __name__ == "__main__":
@@ -434,3 +434,28 @@ class UncertaintyPromptBoundaryTests(unittest.TestCase):
         dialogue = json.dumps(call['messages'])
         self.assertIn('no shot has been given', dialogue)
         self.assertNotIn('You already gave a vitamin', dialogue)
+
+class FixedReplyBoundaryTests(unittest.TestCase):
+    run_ask = AskEndpointTests.run_ask
+
+    def test_unselected_product_goes_to_model_not_technique_card(self):
+        result, _, _, _, call = self.run_ask({
+            "question": "My coworker suggested 10 cc in the neck for bull 809. No product has been selected and no shot has been given."
+        }, {"parts": [{"text": "No product or route is established and no shot was given. What problem are you treating?", "source_ids": []}]})
+        self.assertIsNotNone(call)
+        self.assertEqual(result.reply_origin, "model")
+        self.assertNotIn("neck triangle", result.answer)
+
+    def test_repeated_bad_wound_candidate_gets_fallback_without_invented_mixture(self):
+        bad = AskEndpointTests.tool_response("Hydrogen peroxide and local treatment are reasonable for cleaning.")
+        with patch.object(api, "search_knowledge", return_value=[]), \
+             patch.object(api, "search_memory", return_value=[]), \
+             patch.object(api, "save_to_memory") as saved, \
+             patch.object(api.claude.messages, "create", return_value=bad):
+            result = asyncio.run(api.ask_vet(api.VetQuestion(
+                question="Bull 933 has a fetlock laceration. What about pain medicine and wrapping?")))
+        self.assertEqual(result.reply_origin, "guarded_reference")
+        for text in (result.answer, saved.call_args.kwargs['answer']):
+            self.assertNotIn("that wound mixture", text)
+            self.assertNotIn("two animals", text)
+            self.assertNotIn("hoof abscess", text)

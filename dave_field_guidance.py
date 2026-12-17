@@ -137,7 +137,7 @@ def field_information_reply(question, context, ids, *, image_present=False):
             and not (context["reported_emergency"]["down"] is True and context["reported_emergency"]["bloat"] is True)
             and not re.search(r"\b(?:bloated|distress\w*|breath\w*|down|swoll\w*|diarrh\w*)\b", question, re.I)):
         return _reply(
-            "Hay and a blue lick block don't tell me whether these cattle have bloat right now. "
+            "Hay and a lick block don't tell me whether these cattle have bloat right now. "
             "Block colour doesn't identify its ingredients, and some hay can also cause bloat. "
             "Are any cattle showing left-sided swelling, breathing difficulty or inability to stand? "
             "Those signs need urgent veterinary help. If this is prevention planning, what does the block label say?",
@@ -155,8 +155,8 @@ def field_information_reply(question, context, ids, *, image_present=False):
         return _reply(
             "Triodine-7 is a topical skin antiseptic. The reviewed manufacturer's label limits it to "
             "superficial wounds and says not to use it in deep wounds or body cavities. "
-            "That doesn't verify a peroxide/Scarlet oil/LA-200 mixture or make opening a hoof abscess safe. "
-            "Is the area already draining, and how deep is the wound?", [TRIODINE], ids)
+            "Those label facts do not establish whether it fits the problem you are asking about. "
+            "What are you considering using it for?", [TRIODINE], ids)
     # Preserve the one known emergency while asking what the unclear object is.
     if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
             and not context["reported_emergency"]["multiple_subjects_possible"]
@@ -188,59 +188,22 @@ def field_information_reply(question, context, ids, *, image_present=False):
             "Which exact product and animal are you asking about?", [BQA], ids)
     if not re.search(r"\b(?:neck|shoulder|hip|injection sites?|needle|good location)\b", question, re.I):
         return None
-    proposal = re.search(r"\b(\d+)\s*(?:/\s*\d+|and\s+\d+|(?:on )?each side\b)", question, re.I)
-    if re.search(r"\b(?:needle|angle|straight in)\b", question, re.I):
-        text = (
-            "For a cattle product actually labeled for IM use, BQA places the injection in the neck triangle "
-            "ahead of the shoulder slope; IM technique is perpendicular to the muscle. Needle length depends "
-            "on animal size, route and product, so don't assume a 3/4-inch needle is right. "
-            "This does not make an IV-only or SQ product suitable for IM injection. "
-            "Which exact injectable product is this for?"
-        )
-    elif re.search(r"\bgood location\b", question, re.I):
-        text = (
-            "I don't have an image in this request, so I can't approve that particular spot. "
-            "For routine cattle IM injections, BQA uses the neck triangle ahead of the shoulder slope. "
-            "Shoulder or hip muscle is not a routine substitute. Follow the product's actual route "
-            "and site limits. Describe the spot or supply the image before we discuss that location."
-        )
-    elif proposal and int(proposal[1]) > 10:
-        text = (
-            f"If you mean {proposal[1]} mL in each individual IM site, that exceeds BQA's 10 mL per-site "
-            "limit. A verified total dose may need more properly spaced neck sites; shoulder muscle isn't "
-            "the routine alternative. I haven't verified your proposed total or the bottle's route. "
-            "Confirm the exact product directions before dividing a total dose, and don't reduce it to fit equipment."
-        )
-    elif re.search(r"\bfront shoulder\b|\bfront\b.*\bshoulder\b", question, re.I):
-        text = (
-            "By ‘ahead of the shoulder slope,’ BQA means the neck injection triangle—not the chest or "
-            "the shoulder muscle. Properly separated sites on both sides of the neck can be used for a "
-            "product actually labeled for that route. Keep IM sites at or below 10 mL, or the smaller "
-            "product limit, and at least 4 inches apart. The total dose still needs verification."
-        )
-    else:
-        text = (
-            "For routine cattle IM injections, use the neck triangle ahead of the shoulder slope, "
-            "rather than shoulder or hip muscle. You can use properly separated sites on both sides of the neck. "
-            "Follow any label-specific site requirement. "
-            "BQA limits IM volume to 10 mL per site; follow any smaller product limit and space sites "
-            "at least 4 inches apart. A verified total dose can be divided across suitable sites. "
-            "I haven't verified the total dose or route for this bottle, so those volumes aren't approved "
-            "as a dosing plan. Don't reduce a dose to fit a syringe."
-        )
-    # Never import a horse IM route into a cattle product whose label is IV-only.
-    if re.search(r"\b(?:banamine|vetameg)\b", question, re.I):
-        text = (
-            "Banamine injectable and Vetameg injectable have IV-only cattle labels; general IM neck guidance "
-            "does not apply to them. Check the exact formulation and speak with your vet about the route."
-        )
-        medication_urls = [url for url in ids if "setid=2e531abd" in url or "setid=c166af9b" in url]
-        return _reply(text, medication_urls or [BQA], ids)
-    if any(re.search(r"\bdart\b", o["text"], re.I) for o in context["observations"]):
-        text += (" These are ordinary injection principles, not approval of a dart-gun plan. "
-                 "BQA does not support routine dart treatment; review the actual product, device, "
-                 "route and delivered dose with your vet.")
-    return _reply(text, [BQA], ids)
+    # A topic marker locates references, not a verified route or product. Only
+    # standalone, explicitly general IM questions qualify for technique cards.
+    # Patient-specific plans, unknown bottles and short follow-ups go to the
+    # evidence-aware model, even if their history mentions neck injections.
+    general_im = (re.search(r"\b(?:general|generally|routine)\b", question, re.I)
+                  and re.search(r"\b(?:IM|intramuscular)\b", question, re.I)
+                  and not re.search(r"\b(?:he|she|him|her|his|this|that|my|our|bull|calf|steer|bottle|product|cc|ml)\b|\d", question, re.I))
+    if not general_im:
+        return None
+    return _reply(
+        "For routine cattle IM injections, BQA uses the neck triangle ahead of the shoulder slope. "
+        "Properly separated sites on both sides of the neck can be used. The general IM limit is "
+        "10 mL per site; follow any smaller product limit and space sites at least 4 inches apart. "
+        "These general IM principles do not identify a product, establish its route or approve a total dose. "
+        "Follow the exact product label and veterinary protocol before applying them to an animal.",
+        [BQA], ids)
 
 
 def guarded_fallback(question, context, ids, *, issues=()):
@@ -249,9 +212,9 @@ def guarded_fallback(question, context, ids, *, issues=()):
     if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
             and not context["reported_emergency"]["multiple_subjects_possible"]):
         return _reply(
-            "The down, bloated animal needs an emergency vet now. I can't safely identify a tool or "
-            "recommend an invasive intervention from this description. Tell the vet he is down and bloated, "
-            "describe his breathing, and name the equipment you have. I have no clear report of a second animal.",
+            "The animal reported down and bloated needs an emergency vet now. "
+            "Follow the vet's instructions rather than trying an invasive intervention. "
+            "Describe the animal's breathing and any equipment you are asking about.",
             [BLOAT], ids)
     if topics["grain"] and topics["diarrhea"]:
         return _reply(
@@ -286,29 +249,28 @@ def guarded_fallback(question, context, ids, *, issues=()):
             [LA200, PLAIN_DRAXXIN], ids)
     if topics["bloat"]:
         return _reply(
-            "Dry hay and the colour of a lick block don't establish that an animal has no bloat risk. "
-            "I can't identify the block's ingredients from that description. Are any cattle showing "
+            "I can't determine current bloat status from this information. Are any cattle showing "
             "left-sided swelling or breathing difficulty now? A distressed or down, bloated animal "
             "needs an emergency vet; feeding prevention advice is a separate question.", [BLOAT], ids)
-    if TRIODINE in ids:
+    if TRIODINE in ids and re.search(r"\btriodine[ -]?7\b", question, re.I):
         return _reply(
             "The reviewed Triodine-7 label is for superficial skin wounds and excludes deep wounds and body "
-            "cavities. I can't approve the proposed mixture or opening the hoof abscess from this description. "
-            "Ask your vet about the wound depth and appropriate local treatment before applying products inside it.",
+            "cavities. A retrieved label does not establish which product you have or how it should be used here. "
+            "What exact product and intended use are you asking about?",
             [TRIODINE], ids)
     if topics.get("wound"):
         return _reply(
-            "I can't approve that wound mixture or choose a dressing from this description. "
-            "Keep the two animals' findings separate if more than one is involved. A deep cut near a joint, "
+            "I can't determine wound depth or choose a dressing or pain medicine from this description. "
+            "A deep cut near a joint, "
             "marked pain or worsening signs needs veterinary assessment today. Don't put peroxide, "
-            "concentrated scrub or an injectable-antibiotic mixture into the wound. "
+            "concentrated scrub or homemade mixtures into an open wound. "
             "How deep does the wound appear, and is it draining?", [WOUND], ids)
-    if DEXAMETHASONE in ids:
+    if DEXAMETHASONE in ids and re.search(r"\bdexamethasone\b", question, re.I):
         return _reply(
             "Dexamethasone is a corticosteroid. The reviewed cattle label does not support saying it "
             "typically suppresses appetite; it can mask signs of infection. That does not make it a "
-            "weight-gain treatment for this bull. The reason for his poor condition needs assessment "
-            "before choosing a drug. What problem are you hoping it will treat?", [DEXAMETHASONE], ids)
+            "weight-gain treatment. A reference does not identify the bottle or establish a reason to use it. "
+            "What exact product and problem are you asking about?", [DEXAMETHASONE], ids)
     if topics["swelling"] and topics["joint_or_limb"]:
         return _reply(
             "I can't establish a diagnosis or a size trend from this description. Persistent unexplained limb "
@@ -317,9 +279,8 @@ def guarded_fallback(question, context, ids, *, issues=()):
             "What size change, if any, have you actually observed?", [LIMB], ids)
     if topics["injection"]:
         return _reply(
-            "I can't validate a treatment or injection plan from this information. Routine cattle IM guidance "
-            "uses neck sites, with the actual product label determining route and site limits. "
-            "Keep total dose separate from volume per site; don't improvise a shoulder/hip site or reduce "
-            "the dose to fit equipment. Confirm the exact product and intended route with your vet.", [BQA], ids)
+            "I can't establish a product, route or treatment plan from an injection topic alone. "
+            "What exact product and label directions are you asking about? Has any been given? "
+            "If so, report the amount, route and time to your vet. A suggested volume is not a verified dose.", [BQA], ids)
     return {"answer": "I couldn't substantiate that advice. What is the animal's main symptom right now? "
             "If it is down or struggling to breathe, contact an emergency vet now.", "source_ids": []}
