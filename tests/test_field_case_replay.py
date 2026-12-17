@@ -168,3 +168,12 @@ Old answer two.
 
 if __name__ == "__main__":
     unittest.main()
+
+class ReplayMetadataPreflightTests(unittest.TestCase):
+    def test_missing_metadata_fails_before_even_status_request(self):
+        suite = FieldReplayTests().suite()
+        del suite['limitations']
+        with patch.object(replay, 'request_json') as request:
+            with self.assertRaisesRegex(ValueError, 'limitations'):
+                replay.replay(suite, 'http://127.0.0.1:5006')
+            request.assert_not_called()

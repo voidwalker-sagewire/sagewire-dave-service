@@ -267,6 +267,18 @@ def initial_history(case):
     return copied
 
 
+def validate_suite(suite):
+    """Reject missing report metadata before any paid calls or preflight."""
+    if (not isinstance(suite.get("limitations"), list)
+            or not all(isinstance(item, str) for item in suite["limitations"])):
+        raise ValueError("Suite limitations must be a list of strings; no requests sent")
+    for case in suite["cases"]:
+        if (not isinstance(case.get("review_criteria"), list)
+                or not all(isinstance(item, str) for item in case["review_criteria"])):
+            raise ValueError("Case review_criteria must be a list of strings; no requests sent")
+        initial_history(case)
+
+
 def replay(suite, api_base, repeats=1):
     parsed = urlparse(api_base)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
@@ -275,6 +287,7 @@ def replay(suite, api_base, repeats=1):
         raise ValueError("Use an isolated staging service, not a production DAVE URL")
     if repeats < 1:
         raise ValueError("repeats must be positive")
+    validate_suite(suite)
     api_base = api_base.rstrip("/")
     status = request_json(api_base + "/vet/status")
     if status.get("conversation_policy_revision") != POLICY_REVISION:

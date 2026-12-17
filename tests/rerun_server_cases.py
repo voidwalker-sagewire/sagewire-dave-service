@@ -104,7 +104,9 @@ def select_replay_suite(code, selection):
         selected += [c for c in fresh["cases"] if c["id"] in fresh_ids]
         if {c["id"] for c in selected} != original_ids | fresh_ids:
             raise ValueError("Missing targeted original or synthetic case; nothing started")
-        suite = {"kind": "fixed_reply_regression_v1", "cases": selected}
+        suite = {"kind": "fixed_reply_regression_v1", "cases": selected,
+                 "limitations": list(dict.fromkeys(original.get("limitations", []) + fresh.get("limitations", []) + [
+                     "Targeted original and synthetic conversations; text-only engineering review, not clinical approval."]))}
         content = json.dumps(suite, ensure_ascii=False).encode()
         (code / "suite.json").write_bytes(content)
     elif selection == "previous":

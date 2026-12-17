@@ -53,7 +53,7 @@ class RerunConfigurationTests(unittest.TestCase):
     def test_targeted_selection_keeps_original_turns_and_fails_on_missing_case(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            cases = [{"id": name, "turns": [{"question": name + " original wording"}]} for name in
+            cases = [{"id": name, "review_criteria": ["Preserve observations"], "turns": [{"question": name + " original wording"}]} for name in
                      ("thin_bull", "two_animals", "hoof_medication", "ankle_wound", "unrelated")]
             original = json.dumps({"cases": cases})
             (root / "suite.json").write_text(original)
@@ -64,6 +64,19 @@ class RerunConfigurationTests(unittest.TestCase):
             self.assertEqual(selected["cases"], 8)
             self.assertEqual(selected["turns"], 12)
             self.assertEqual(result["cases"][:4], cases[:4])
+            self.assertIsInstance(result['limitations'], list)
+            # Exercise the selected suite through final report assembly, not
+            # merely selection/counting: this catches late metadata failures.
+            from unittest.mock import patch
+            import field_case_replay as replay
+            def response(url, payload=None):
+                return ({"conversation_policy_revision": replay.POLICY_REVISION} if payload is None else
+                        {"answer": "Recorded test response", "conversation_policy_revision": replay.POLICY_REVISION})
+            with patch.object(replay, 'request_json', side_effect=response):
+                report = replay.replay(result, 'http://127.0.0.1:5006')
+            self.assertTrue(report['summary']['replay_complete'])
+            self.assertEqual(report['summary']['turns'], 12)
+            self.assertEqual(report['limitations'], result['limitations'])
             self.assertEqual((root / "fact-retention-cases.json").read_bytes(), fresh)
             (root / "suite.json").write_text('{"cases": []}')
             with self.assertRaises(ValueError):

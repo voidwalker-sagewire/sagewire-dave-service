@@ -59,12 +59,14 @@ def main():
     args = parser.parse_args()
     output = Path("/replay-output")
     suite = json.loads(Path("/replay-code/suite.json").read_text())
+    field_case_replay.validate_suite(suite)
     total = sum(len(case["turns"]) for case in suite["cases"]) * args.repeats
     server_log = (output / "server.log").open("w")
     profile = os.environ.get("DAVE_REPLAY_MODEL_PROFILE")
     service = "/replay-code/replay_model_adapter.py" if profile else "/replay-code/herdmate_vet_api.py"
     process = subprocess.Popen([sys.executable, service],
                                cwd="/replay-code", stdout=server_log, stderr=subprocess.STDOUT)
+    completed = 0
     try:
         print("Starting the isolated revised DAVE service...", flush=True)
         deadline = time.monotonic() + 240
@@ -106,11 +108,15 @@ def main():
         (output / "format-check.json").write_text(json.dumps({"checks": checks}, indent=2, ensure_ascii=False))
         print("Reply-format check passed; beginning the full case replay. Clinical review pending.", flush=True)
         original_request = field_case_replay.request_json
-        completed = 0
         def progress_request(url, payload=None):
             nonlocal completed
             response = original_request(url, payload)
             if payload is not None:
+                # Persist returned payloads before progress/report assembly can fail.
+                with (output / "received-replies.jsonl").open("a") as journal:
+                    journal.write(json.dumps({"request": payload, "response": response}, ensure_ascii=False) + "\n")
+                    journal.flush()
+                    os.fsync(journal.fileno())
                 completed += 1
                 print(f"Received reply {completed}/{total}; clinical review pending", flush=True)
             return response
@@ -127,7 +133,7 @@ def main():
         print(label + ": " + json.dumps(report["summary"]), flush=True)
         print("Answers and references saved in revised-results.json; clinical review pending.", flush=True)
     except Exception as error:
-        (output / "setup-error.json").write_text(json.dumps({"error": str(error), "new_model_tested": False}))
+        (output / "setup-error.json").write_text(json.dumps({"error": str(error), "new_model_tested": None, "received_replies": completed, "clinical_review": "not_performed"}))
         print("TEST STOPPED: " + str(error), flush=True)
         return 1
     finally:

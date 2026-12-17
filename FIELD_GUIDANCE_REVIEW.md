@@ -366,3 +366,22 @@ IDs stop selection. Live results and clinical review are pending; no production
 deployment, clinical approval, model-default change or claim that regex checks
 cover all language. Model-generated urgency reassurance remains a separate known
 limitation; the routing/fallback correction does not certify it resolved.
+
+## Targeted report failure and recovery
+
+The first field-evidence-14 targeted suite omitted limitations metadata. All 30
+answers were received, then report assembly raised KeyError. This was reproduced
+twice on the private server. The selection test previously checked only case
+counts; it now runs the selected suite through final report assembly. Selection
+preserves both suites' limitations, and metadata validation runs before provider
+preflight. The worker also journals each returned payload before printing progress.
+No clinical-source or answer-policy change is included in this reporting repair.
+
+The standalone recover_replay_report.py reconstructs accepted answers from the
+existing private evidence files without calling the provider. It excludes format
+preflight, requires exact complete question sequences with unique session/case
+matching, checks source/policy revision and counts, and fails on missing evidence.
+It writes recovered-results.json separately, retaining raw diagnostics. The report
+states that full HTTP payloads/timing were not captured. Clinical review remains
+not performed. Recovery has offline tests for intact, missing, mismatched and
+duplicate evidence; actual server recovery still requires running the command.
