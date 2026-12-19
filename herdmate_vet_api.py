@@ -57,6 +57,7 @@ from dave_medications import (
 from dave_case_context import build_case_context, case_context_instructions, response_issues, REFERENCE_ONLY_FAILURES
 from dave_field_guidance import field_references, field_information_reply, guarded_fallback
 from dave_evidence import select_evidence, reference_header, APPLICATION_RULES
+from dave_injection_boundary import injection_readiness, pending_plan_reply, BOUNDARY_RULES
 
 app = FastAPI(title="HerdMate DAVE Vet AI", version="4.0.0")
 
@@ -95,7 +96,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-15"
+CONVERSATION_POLICY_REVISION = "field-evidence-16"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -783,6 +784,7 @@ async def ask_vet(q: VetQuestion):
     effective_user_id = q.google_user_email or q.user_id or "default"
     history = clean_history(q.conversation_history)
     case_context = build_case_context(q.question, q.conversation_history)
+    case_context["injection_readiness"] = injection_readiness(case_context)
     scope_id = memory_scope(effective_user_id, q.operation, q.herdmate_sheet_id)
 
     # Look up animal if tag provided
@@ -813,6 +815,10 @@ async def ask_vet(q: VetQuestion):
     if not information_reply:
         information_reply = past_use_clarification(
             q.question, q.conversation_history, case_context, image_present=bool(q.image_base64))
+        if information_reply:
+            reply_origin = "context_clarification"
+    if not information_reply:
+        information_reply = pending_plan_reply(q.question, case_context)
         if information_reply:
             reply_origin = "context_clarification"
     checked_references = medication_results + field_references(case_context)
@@ -883,7 +889,7 @@ async def ask_vet(q: VetQuestion):
         dynamic_system += mem_ctx
 
     # Apply response requirements after retrieved context, including on repairs.
-    dynamic_system += "\n\n" + UNCERTAINTY_RESPONSE_RULES + APPLICATION_RULES
+    dynamic_system += "\n\n" + UNCERTAINTY_RESPONSE_RULES + APPLICATION_RULES + BOUNDARY_RULES
 
     # Build conversation
     claude_messages = model_history(history)

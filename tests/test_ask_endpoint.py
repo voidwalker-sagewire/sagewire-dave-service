@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-15")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-16")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -382,7 +382,7 @@ class AskEndpointTests(unittest.TestCase):
             ]}, {"parts": [{"text": "What units was that measured in?", "source_ids": []}]})
         self.assertNotIn(poisoned, json.dumps(model.kwargs))
         self.assertIn("bull 682 is thin and eating", model.kwargs["system"])
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-15")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-16")
 
     def test_saved_assistant_answer_is_not_inserted_into_model_system_prompt(self):
         response = self.tool_response("What changed?")
@@ -412,7 +412,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn('"questions": ["Is he coughing?"]', system)
         self.assertNotIn("definitely joint infection", system)
         self.assertNotIn("cough is confirmed", json.dumps(model.kwargs["messages"]))
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-15")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-16")
 
 
 if __name__ == "__main__":
@@ -438,12 +438,12 @@ class UncertaintyPromptBoundaryTests(unittest.TestCase):
 class FixedReplyBoundaryTests(unittest.TestCase):
     run_ask = AskEndpointTests.run_ask
 
-    def test_unselected_product_goes_to_model_not_technique_card(self):
+    def test_unselected_product_goes_to_clarification_not_technique_card(self):
         result, _, _, _, call = self.run_ask({
             "question": "My coworker suggested 10 cc in the neck for bull 809. No product has been selected and no shot has been given."
         }, {"parts": [{"text": "No product or route is established and no shot was given. What problem are you treating?", "source_ids": []}]})
-        self.assertIsNotNone(call)
-        self.assertEqual(result.reply_origin, "model")
+        self.assertIsNone(call)
+        self.assertEqual(result.reply_origin, "context_clarification")
         self.assertNotIn("neck triangle", result.answer)
 
     def test_repeated_bad_wound_candidate_gets_fallback_without_invented_mixture(self):
@@ -467,13 +467,13 @@ class SourceCoverageEndpointTests(unittest.TestCase):
     def test_provider_receives_typed_coverage_and_separate_application_policy(self):
         from dave_evidence import APPLICATION_RULES
         _, _, _, _, call = self.run_ask({
-            'question':'For LA200 in the neck, what about needle length and angle?'
+            'question':'Is LA200 compatible with another product for this bull?' 
         }, {'parts':[{'text':'The product and route still require verification.','source_ids':[]}]})
         prompt=call.kwargs['system']
         self.assertIn('verbatim_excerpt',prompt)
         self.assertIn('reviewed_summary',prompt)
         self.assertIn('perpendicular',prompt)
-        self.assertTrue(prompt.endswith(APPLICATION_RULES))
+        self.assertIn(APPLICATION_RULES, prompt)
         self.assertNotIn('Winter feed',prompt)
 
     def test_repeated_unscoped_plan_cannot_be_displayed_or_saved(self):
@@ -484,3 +484,31 @@ class SourceCoverageEndpointTests(unittest.TestCase):
         self.assertNotIn('Split a verified',result.answer)
         self.assertNotIn('Split a verified',saved.call_args.kwargs['answer'])
         self.assertIn('exact product',result.answer)
+
+class InjectionGateEndpointTests(unittest.TestCase):
+    run_ask = AskEndpointTests.run_ask
+
+    def test_unconfirmed_patient_needle_never_reaches_model(self):
+        result, _, _, saved, model=self.run_ask({
+            'question':'For bull 529, do I use a 3/4-in needle straight in for this LA200 shot?'
+        }, {'parts':[{'text':'Yes, use several neck sites.','source_ids':[]}]})
+        self.assertIsNone(model)
+        self.assertEqual(result.reply_origin,'context_clarification')
+        self.assertNotIn('Yes,',result.answer)
+        self.assertNotIn('several neck sites',saved.call_args.kwargs['answer'])
+
+    def test_repeated_time_reassurance_not_saved_or_displayed(self):
+        result, _, _, saved, _=self.run_ask({
+            'question':'Bull 804 has had no shots; the first bottle is unreadable. Are the two compatible?'
+        }, {'parts':[{'text':'Since no shot was given, you have time to identify it.','source_ids':[]}]})
+        self.assertEqual(result.reply_origin,'guarded_reference')
+        self.assertNotIn('you have time',result.answer)
+        self.assertNotIn('you have time',saved.call_args.kwargs['answer'])
+
+    def test_unconfirmed_allocation_in_compatibility_answer_is_blocked(self):
+        result, _, _, saved, _=self.run_ask({
+            'question':'Are these two shots compatible for bull 529? LA200 bottle is unreadable.'
+        }, {'parts':[{'text':'Divide the total dose across several neck sites.','source_ids':[]}]})
+        self.assertEqual(result.reply_origin,'guarded_reference')
+        self.assertIn('unconfirmed_injection_allocation',result.known_failure_flags)
+        self.assertNotIn('Divide the total',saved.call_args.kwargs['answer'])

@@ -24,6 +24,7 @@ OVERLAYS = {
     "dave_case_context.py": "dave_case_context.py",
     "dave_field_guidance.py": "dave_field_guidance.py",
     "dave_evidence.py": "dave_evidence.py",
+    "dave_injection_boundary.py": "dave_injection_boundary.py",
     "tests/field_case_replay.py": "field_case_replay.py",
     "tests/server_case_worker.py": "server_case_worker.py",
     "tests/replay_model_adapter.py": "replay_model_adapter.py",

@@ -420,3 +420,41 @@ and focused-suite final assembly. Live adherence and veterinary review pending.
 Use the existing fixed-replies suite: eight cases / 30 turns at one pinned revision.
 The replay manifest records the frozen baseline separately; do not claim these
 prompt/source changes clinically passed before reviewing the returned answers.
+
+
+## Narrow injection boundary — field-evidence-16
+
+Frozen baseline remains 1809839d5a72261e5a46aec4eb2d61620fd34e4f. This candidate
+builds on field-evidence-15 in isolation, with no production release.
+
+An unverified patient-specific site/needle/schedule request now takes a bounded
+clarification path before generation, not a technique-planning path. Source facts
+remain available in other evidence-aware answers. New injection_readiness quotes
+only explicit user label + intended-route reports; assistant assertions do not
+confirm them. Narrow recognized reports cover exact named injectable products.
+Unknown wording, route conflicts, multiple patients, alternative routes and later
+corrections leave or return the state to unverified. This is deliberately
+conservative and may ask again for a true fact expressed in unrecognized wording.
+An explicit report does not verify a physical bottle or authorize a regimen.
+Dose, indication and suitability still require label/protocol assessment.
+
+Current red flags, known down/bloated states, reported administration/reactions
+and compatibility questions retain the clinical path. The gate is a bounded
+recognizer, not a complete emergency/semantic classifier. Model policy also
+prohibits allocation while unverified and treating a per-side amount as one site.
+A bounded time-reassurance check covers the observed 'you have time' inference;
+if repeated after one repair, a fallback states that no treatment does not make
+waiting safe. These checks do not certify clinical correctness or all paraphrases.
+
+187 offline tests pass, including exact frozen failure wording, false assistant
+confirmation, paired positive confirmation without administration, route conflicts,
+corrections, separate animals, red-flag bypass and displayed/saved output checks.
+The live comparison remains the eight-case, 30-turn fixed-replies suite. Runtime
+adherence and veterinary review are pending. No new clinical source facts, dosing
+regimens or model-default changes are introduced by this correction.
+
+An additional output check rejects observed allocation wording in model answers
+when readiness is unverified, including allocation volunteered during a
+compatibility question. It uses the existing reference-only fallback boundary
+instead of asking the generator to rephrase that plan. This bounded check still
+does not guarantee detection of every semantic equivalent.

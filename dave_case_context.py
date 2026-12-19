@@ -14,7 +14,7 @@ from dave_fact_provenance import clarification_context, user_reply_links, FACT_P
 REFERENCE_ONLY_FAILURES = frozenset({
     "unverified_treatment_promise", "unverified_dart_plan_promise",
     "blanket_extralabel_authorization", "unverified_feed_change_barrier",
-    "unsupported_causal_exclusion",
+    "unsupported_causal_exclusion", "unconfirmed_injection_allocation",
 })
 
 
@@ -214,6 +214,17 @@ def response_issues(answer, context, *, cited_sources=None, image_present=False)
     assertions = "\n".join(sentence for sentence in re.split(r"[.!?\n]", text)
                            if not re.match(r"\s*[-\d.) ]*\b(?:if|whether)\b", sentence, re.I))
     issues = []
+    for sentence in re.split(r"[.!?\n]", assertions):
+        if (re.search(r"\b(?:you have time|nothing is lost by (?:holding off|waiting)|no rush)\b", sentence, re.I)
+                and not re.search(r"\b(?:does not mean|doesn't mean|cannot conclude|can't conclude)\b", sentence, re.I)):
+            issues.append("unsupported_time_reassurance")
+    if context.get("injection_readiness", {}).get("status") == "unverified":
+        if re.search(
+            r"\b(?:split|divide|spread|distribute).{0,50}(?:dose|total|amount).{0,70}(?:sites|neck)"
+            r"|\b(?:use|give|put).{0,40}(?:more|several|another|two|three|\d+) (?:separate )?(?:neck )?sites"
+            r"|\b20.{0,15}(?:per|each) side.{0,50}(?:would|means|must|have to)",
+            assertions, re.I):
+            issues.append("unconfirmed_injection_allocation")
     # Bounded regressions from the frozen packet; not semantic certification.
     if re.search(r"\bBQA(?: guidance)? places injections in\b", assertions, re.I):
         issues.append("unscoped_route_instruction")
