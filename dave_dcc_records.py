@@ -6,6 +6,7 @@ server configuration; the browser cannot substitute a workbook or farm.
 import json
 import os
 import re
+from pathlib import Path
 from datetime import datetime, timezone
 
 
@@ -40,6 +41,25 @@ class RecordsError(Exception):
         super().__init__(message)
 
 
+def configured_sheet_id():
+    """Host configuration lives on Dave's existing persistent /data volume."""
+    sheet = os.getenv("DCC_RECORDS_SHEET_ID", "").strip()
+    if not sheet:
+        path = Path(os.getenv("DCC_RECORDS_CONFIG_FILE", "/data/dcc_records_connection.json"))
+        if not path.exists():
+            return ""
+        try:
+            config = json.loads(path.read_text())
+            if config.get("schema_version") != 1 or config.get("enabled") is not True:
+                raise ValueError("invalid configuration")
+            sheet = config["sheet_id"]
+        except Exception:
+            raise RecordsError(503, "The DCC source configuration needs attention.") from None
+    if not isinstance(sheet, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", sheet):
+        raise RecordsError(503, "The DCC source configuration needs attention.")
+    return sheet
+
+
 def identity(http, authorization):
     if not authorization or not authorization.startswith("Bearer "):
         raise RecordsError(401, "Sign in through the Scanner to connect DCC records.")
@@ -64,10 +84,10 @@ def identity(http, authorization):
 
 
 def read_snapshot(http, authorization):
-    sheet = os.getenv("DCC_RECORDS_SHEET_ID", "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", sheet):
-        raise RecordsError(503, "The current DCC 2.1 source has not been configured on this server.")
     token, user = identity(http, authorization)
+    sheet = configured_sheet_id()
+    if not sheet:
+        raise RecordsError(503, "The current DCC 2.1 source has not been configured on this server.")
     params = [("ranges", "'" + tab + "'!" + columns) for tab, columns, _ in TABLES.values()]
     params += [("valueRenderOption", "FORMATTED_VALUE")]
     try:

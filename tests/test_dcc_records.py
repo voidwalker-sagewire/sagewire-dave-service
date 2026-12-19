@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import types
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from datetime import datetime
@@ -86,6 +87,23 @@ class HistoryTests(unittest.TestCase):
 
 
 class AccessTests(unittest.TestCase):
+    def test_persistent_source_config_and_environment_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'connection.json'
+            p.write_text(json.dumps({'schema_version':1,'enabled':True,'sheet_id':'persistent-current-sheet-12345'}))
+            with patch.dict(os.environ,{'DCC_RECORDS_CONFIG_FILE':str(p),'DCC_RECORDS_SHEET_ID':''}):
+                self.assertEqual(dcc.configured_sheet_id(),'persistent-current-sheet-12345')
+                p.write_text('{broken')
+                with self.assertRaises(dcc.RecordsError):dcc.configured_sheet_id()
+                with patch.dict(os.environ,{'DCC_RECORDS_SHEET_ID':'explicit-current-sheet-12345'}):
+                    self.assertEqual(dcc.configured_sheet_id(),'explicit-current-sheet-12345')
+
+    def test_anonymous_status_requires_signin_before_source_or_network(self):
+        h=Mock()
+        with patch.object(dcc,'configured_sheet_id',side_effect=AssertionError('must authenticate first')):
+            with self.assertRaises(dcc.RecordsError) as e:dcc.read_snapshot(h,None)
+        self.assertEqual(e.exception.status,401);h.get.assert_not_called()
+
     def http(self, bad=None):
         http=Mock();ranges=[]
         for key,(name,cols,required) in dcc.TABLES.items():
@@ -159,6 +177,23 @@ class EndpointTests(unittest.TestCase):
         self.assertIn('540',prompt);self.assertIn('Needs review',prompt)
         self.assertNotIn("Other animal's product",prompt)
         self.ns['save_to_memory'].assert_not_called();self.ns['search_memory'].assert_not_called()
+
+    def test_legacy_ask_cannot_use_configured_private_sheet(self):
+        from fastapi import HTTPException, Response
+        q=self.ns['VetQuestion'](question='Look up calf 149',herdmate_sheet_id='private-current-sheet',tag_epc='149')
+        self.ns['find_animal'].reset_mock()
+        with patch.object(dcc,'configured_sheet_id',return_value='private-current-sheet'):
+            with self.assertRaises(HTTPException) as e:asyncio.run(self.ns['ask_vet'](q,Response(),None))
+        self.assertEqual(e.exception.status_code,401);self.ns['find_animal'].assert_not_called()
+
+    def test_legacy_lookup_guard_runs_before_cache_and_service_token(self):
+        tree=ast.parse(Path('herdmate_vet_api.py').read_text())
+        fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='find_animal')
+        ns={'dcc_records':dcc,'AnimalLookupUnavailable':RuntimeError,'get_cached_animal':Mock(),'get_service_token':Mock()}
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),'lookup','exec'),ns)
+        with patch.object(dcc,'configured_sheet_id',return_value='private-current-sheet'):
+            with self.assertRaises(RuntimeError):ns['find_animal']('private-current-sheet','149')
+        ns['get_cached_animal'].assert_not_called();ns['get_service_token'].assert_not_called()
 
 
 if __name__=='__main__':unittest.main()

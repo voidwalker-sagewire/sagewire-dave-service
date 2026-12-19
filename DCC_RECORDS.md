@@ -11,11 +11,11 @@ The present register reuses ear tags across animals. Return a choice before load
 
 ## Authorization and source configuration
 
-Set `DCC_RECORDS_SHEET_ID` on the actual production API to the current DCC 2.1 source, verified through its AppSheet source and live workbook schema. Do not use the legacy Scanner DCC sheet ID or add that source to a public, unauthenticated service-account lookup.
+Set `DCC_RECORDS_SHEET_ID` on the actual production API, or store versioned configuration at `/data/dcc_records_connection.json` on its existing persistent volume. Configuration is `{"schema_version":1,"enabled":true,"sheet_id":"<verified-current-source>"}`. The environment setting takes priority; conflicting existing settings must be reviewed. Do not use the legacy Scanner DCC sheet ID. Both older service-account lookup routes are blocked from reading the configured private source, including a cached row. No new workbook sharing or service-account access is needed.
 
 This integration uses the signed-in caller's Google access token from the existing Scanner device-session refresh service. It verifies Google identity, then performs GET-only Sheets batch reads with that SAME token. Google enforces workbook permissions. The service account is never a fallback for DCC 2.1. Client email, operation name and browser-local sheet ID cannot authorize or change this connection. No DCC patient answers are read from or saved into the old client-email-keyed field-memory collection. No patient cache. Private responses use no-store.
 
-Anonymous/public Vet Station remains separate. The new `web/dcc-vet.html` and `web/dcc-records.js` belong on **scanner.herdmate.ag**, using its existing authenticated origin. Do not copy the private DCC connection to davesvetstation.com. Existing sign-in remains at the Scanner; the new page refreshes its private device session and independently checks real record access. Merely loading 155 reference documents does not show records are connected.
+Anonymous/public Vet Station remains separate. The new `web/dcc-vet.html` and `web/dcc-records.js` belong on **scanner.herdmate.ag**, using its existing authenticated origin. Do not copy the private DCC connection to davesvetstation.com. Existing sign-in remains at the Scanner; a saved private session automatically checks real record access. An explicit disconnect persists. Google account changes clear selected-animal data. Merely loading 155 reference documents does not show records are connected. The signed-in account needs Google read access to the source workbook; AppSheet app access alone is not direct Google Sheets permission.
 
 ## Verification
 

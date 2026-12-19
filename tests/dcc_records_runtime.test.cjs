@@ -13,6 +13,11 @@ test('connect authenticates and checks actual records coverage',async()=>{
  assert.equal(s.calls[1].opts.headers.Authorization,'Bearer verified-access');
  assert.equal(s.calls[0].opts.body,'{}');
 });
+test('existing Scanner session enables connection, explicit disconnect persists',()=>{
+ const s=setup();assert.equal(s.bridge.enabled(),true);s.bridge.disconnect();
+ const storage={getItem:k=>s.values.get(k)||null,setItem:(k,v)=>s.values.set(k,v),removeItem:k=>s.values.delete(k)};
+ assert.equal(create({storage,fetch:()=>{},api:'https://dave.invalid'}).enabled(),false);
+});
 test('request uses current server mapping not browser sheet/email',async()=>{
  const s=setup();await s.bridge.connect();s.bridge.select('lin-1');
  await s.bridge.request({question:'history',herdmate_sheet_id:'old-sheet',google_user_email:'claimed@example.com'});

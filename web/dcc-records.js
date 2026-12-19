@@ -3,7 +3,8 @@
   'use strict';
   function create(options) {
     var storage = options.storage, fetcher = options.fetch, api = options.api;
-    var enabled = storage.getItem('dave_dcc_enabled') === '1';
+    var preference = storage.getItem('dave_dcc_enabled');
+    var enabled = preference === '1' || (preference !== '0' && !!storage.getItem('hm_auth_session'));
     var selected = null, epoch = 0;
     function status(message) { if (options.status) options.status(message); }
     function reset() { selected = null; epoch++; if (options.reset) options.reset(); }
@@ -44,7 +45,7 @@
           return d;
         } catch(e) { status('DCC not connected: '+e.message); throw e; }
       },
-      disconnect:function(){enabled=false;storage.removeItem('dave_dcc_enabled');reset();status('DCC records disconnected. General Dave questions only.');},
+      disconnect:function(){enabled=false;storage.setItem('dave_dcc_enabled','0');reset();status('DCC records disconnected. General Dave questions only.');},
       accountChanged:function(){reset();status('Account changed. Connect DCC 2.1 again.');},
       select:function(lin){selected=lin;if(options.reset)options.reset();status('Animal selected. Ask your question again.');},
       request:async function(body){

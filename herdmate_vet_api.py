@@ -437,6 +437,14 @@ def find_animal(sheet_id: str, tag_identifier: str):
     if not tag_identifier or not sheet_id:
         return None
 
+    # The private current workbook must never be read through this older,
+    # service-account-backed Scanner/Sentinel path, even from a warm cache.
+    try:
+        if sheet_id == dcc_records.configured_sheet_id():
+            raise AnimalLookupUnavailable("Use the authenticated DCC 2.1 records connection")
+    except dcc_records.RecordsError:
+        raise AnimalLookupUnavailable("The DCC source configuration needs attention") from None
+
     cache_key = f"{sheet_id}_{tag_identifier}"
     cached = get_cached_animal(cache_key)
     if cached != "MISS":
@@ -709,8 +717,12 @@ async def ask_vet(q: VetQuestion, response: Response, authorization: Optional[st
         except dcc_records.RecordsError as exc:
             raise HTTPException(exc.status, str(exc)) from None
         effective_user_id = "dcc21:" + snapshot["user"]["subject"]
-    if not private_records and q.herdmate_sheet_id == os.getenv("DCC_RECORDS_SHEET_ID", ""):
-        raise HTTPException(401, "Use the authenticated DCC 2.1 records connection.")
+    if not private_records and q.herdmate_sheet_id:
+        try:
+            if q.herdmate_sheet_id == dcc_records.configured_sheet_id():
+                raise HTTPException(401, "Use the authenticated DCC 2.1 records connection.")
+        except dcc_records.RecordsError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
     if not private_records and q.tag_epc and q.herdmate_sheet_id:
         try:
             animal_record = find_animal(q.herdmate_sheet_id, q.tag_epc)
