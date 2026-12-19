@@ -214,6 +214,15 @@ def response_issues(answer, context, *, cited_sources=None, image_present=False)
     assertions = "\n".join(sentence for sentence in re.split(r"[.!?\n]", text)
                            if not re.match(r"\s*[-\d.) ]*\b(?:if|whether)\b", sentence, re.I))
     issues = []
+    # Bounded regressions from the frozen packet; not semantic certification.
+    if re.search(r"\bBQA(?: guidance)? places injections in\b", assertions, re.I):
+        issues.append("unscoped_route_instruction")
+    for sentence in re.split(r"[.!?\n]", text):
+        if (re.search(r"\bsplit (?:a|the|this|your) (?:verified )?(?:total )?dose into\b", sentence, re.I)
+                and not re.search(r"\b(?:IM|SC|SQ|intramuscular|subcutaneous)\b", sentence, re.I)):
+            issues.append("unscoped_route_instruction")
+        if re.search(r"(?:breathing hard|struggling to breathe|unable to rise|can.t get up).{0,180}call.{0,50}vet today", sentence, re.I):
+            issues.append("vague_emergency_timing")
     if not image_present:
         for candidate in context.get("uncertain_product_reports", []):
             for sentence in re.split(r"[.!?\n]", text):

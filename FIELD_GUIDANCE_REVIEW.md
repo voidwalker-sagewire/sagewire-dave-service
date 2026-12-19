@@ -385,3 +385,38 @@ It writes recovered-results.json separately, retaining raw diagnostics. The repo
 states that full HTTP payloads/timing were not captured. Clinical review remains
 not performed. Recovery has offline tests for intact, missing, mismatched and
 duplicate evidence; actual server recovery still requires running the command.
+
+
+## Source coverage candidate — field-evidence-15
+
+Frozen answer baseline remains 1809839d5a72261e5a46aec4eb2d61620fd34e4f;
+reporting-only parent is 14bb068e54bf001ac4201ca0b3dd7c4c5bd82bc8. This is
+a separate experimental candidate, not a baseline replacement or production release.
+
+New dave_evidence.py distinguishes brief verbatim source anchors, reviewed
+paraphrases, legacy summaries with application cautions, and unverified retrieved
+excerpts. Metadata states locator, coverage, review date and conditions. New
+coverage addresses BQA needle/angle scope, LA-200 route/indication boundaries,
+protected wound preparation and general emergency priority. Primary references
+were checked December 19; this is an AI-assisted source check, not veterinarian
+sign-off. Only short quotes are reproduced; no full-label availability is claimed.
+Application policy is separate and not citable as medical evidence.
+
+Focused injection/wound/joint questions conservatively restrict retrieved chunks
+to source URLs selected for the case; they do not pad prompts with unrelated
+top-k pages. This is a deterministic source allowlist, not a semantic relevance
+guarantee, and can exclude novel useful sources. Other topics retain retrieval
+marked unverified. Excluded/retained counts and scope gaps are saved privately.
+
+Bounded response checks cover the observed blanket neck instruction, unqualified
+dose splitting and vague emergency timing, with a single repair then a conditional
+fallback. They cannot detect every paraphrase. No dose/route is automatically
+verified or prescribed from a product name. Evidence diagnostics retain type/scope
+metadata and validated selected-reference payloads for later audit.
+
+178 offline tests pass, including provider-boundary typed coverage, known-noise
+exclusion, route-conditioned positive control, repeated bad-output suppression
+and focused-suite final assembly. Live adherence and veterinary review pending.
+Use the existing fixed-replies suite: eight cases / 30 turns at one pinned revision.
+The replay manifest records the frozen baseline separately; do not claim these
+prompt/source changes clinically passed before reviewing the returned answers.

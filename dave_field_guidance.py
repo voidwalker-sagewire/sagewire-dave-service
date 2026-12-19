@@ -209,6 +209,19 @@ def field_information_reply(question, context, ids, *, image_present=False):
 def guarded_fallback(question, context, ids, *, issues=()):
     """Bounded reply after a repeated known-failure check, never a new diagnosis."""
     topics = context["topics"]
+    if "vague_emergency_timing" in issues:
+        from dave_evidence import EMERGENCY
+        return _reply(
+            "I can't fully assess urgency remotely. If the animal is struggling to breathe or cannot rise, "
+            "contact your veterinarian immediately rather than waiting for routine assessment. "
+            "Which signs are actually present now?", [EMERGENCY], ids) if EMERGENCY in ids else {
+                "answer": "I cannot substantiate that urgency advice. If there is severe breathing distress, contact an emergency vet now. Which signs are present?", "source_ids": []}
+    if "unscoped_route_instruction" in issues:
+        return _reply(
+            "I can't confirm an injection plan from general site guidance. Which exact product and labeled route "
+            "are you asking about? IM neck guidance does not establish how an IV-only product should be given. "
+            "A proposed amount per side is not necessarily one injection site.", [BQA], ids) if BQA in ids else {
+                "answer": "I cannot verify a product or route from this information. What exact product and label directions are you asking about?", "source_ids": []}
     if (context["reported_emergency"]["bloat"] is True and context["reported_emergency"]["down"] is True
             and not context["reported_emergency"]["multiple_subjects_possible"]):
         return _reply(

@@ -69,10 +69,10 @@ class AskEndpointTests(unittest.TestCase):
                 {"role": "user", "content": "A calf has a swollen knee."},
                 {"role": "assistant", "content": "My earlier diagnosis"},
             ],
-        }, {"answer": "An examination can clarify the affected tissue [V3].", "source_ids": ["V3"]})
+        }, {"answer": "An examination can clarify the affected tissue [V1].", "source_ids": ["V1"]})
         self.assertIn("swollen knee", search.args[0])
         self.assertNotIn("earlier diagnosis", search.args[0])
-        self.assertEqual(result.sources, ["joint"])
+        self.assertEqual(result.sources, [api.field_references(api.build_case_context("A calf has a swollen knee.", []))[0][1]["source"]])
         self.assertEqual(result.confidence, "unverified")
         self.assertEqual(result.evidence_status, "cited_references")
         self.assertEqual(memory.args[2], "chat-1")
@@ -126,7 +126,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-14")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-15")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -382,7 +382,7 @@ class AskEndpointTests(unittest.TestCase):
             ]}, {"parts": [{"text": "What units was that measured in?", "source_ids": []}]})
         self.assertNotIn(poisoned, json.dumps(model.kwargs))
         self.assertIn("bull 682 is thin and eating", model.kwargs["system"])
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-14")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-15")
 
     def test_saved_assistant_answer_is_not_inserted_into_model_system_prompt(self):
         response = self.tool_response("What changed?")
@@ -412,7 +412,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn('"questions": ["Is he coughing?"]', system)
         self.assertNotIn("definitely joint infection", system)
         self.assertNotIn("cough is confirmed", json.dumps(model.kwargs["messages"]))
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-14")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-15")
 
 
 if __name__ == "__main__":
@@ -430,7 +430,7 @@ class UncertaintyPromptBoundaryTests(unittest.TestCase):
             "conversation_history": history,
         }, {"parts": [{"text": "The product is unidentified and no shot was reported given.", "source_ids": []}]})
         call = model.kwargs
-        self.assertTrue(call['system'].endswith(UNCERTAINTY_RESPONSE_RULES))
+        self.assertIn(UNCERTAINTY_RESPONSE_RULES, call['system'])
         dialogue = json.dumps(call['messages'])
         self.assertIn('no shot has been given', dialogue)
         self.assertNotIn('You already gave a vitamin', dialogue)
@@ -459,3 +459,28 @@ class FixedReplyBoundaryTests(unittest.TestCase):
             self.assertNotIn("that wound mixture", text)
             self.assertNotIn("two animals", text)
             self.assertNotIn("hoof abscess", text)
+
+
+class SourceCoverageEndpointTests(unittest.TestCase):
+    run_ask = AskEndpointTests.run_ask
+
+    def test_provider_receives_typed_coverage_and_separate_application_policy(self):
+        from dave_evidence import APPLICATION_RULES
+        _, _, _, _, call = self.run_ask({
+            'question':'For LA200 in the neck, what about needle length and angle?'
+        }, {'parts':[{'text':'The product and route still require verification.','source_ids':[]}]})
+        prompt=call.kwargs['system']
+        self.assertIn('verbatim_excerpt',prompt)
+        self.assertIn('reviewed_summary',prompt)
+        self.assertIn('perpendicular',prompt)
+        self.assertTrue(prompt.endswith(APPLICATION_RULES))
+        self.assertNotIn('Winter feed',prompt)
+
+    def test_repeated_unscoped_plan_cannot_be_displayed_or_saved(self):
+        result, _, _, saved, _ = self.run_ask({
+            'question':'What about the LA200 neck sites?'
+        }, {'parts':[{'text':'Split a verified total dose into 10 mL sites.','source_ids':[]}]})
+        self.assertEqual(result.reply_origin,'guarded_reference')
+        self.assertNotIn('Split a verified',result.answer)
+        self.assertNotIn('Split a verified',saved.call_args.kwargs['answer'])
+        self.assertIn('exact product',result.answer)

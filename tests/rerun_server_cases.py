@@ -23,6 +23,7 @@ OVERLAYS = {
     "dave_medications.py": "dave_medications.py",
     "dave_case_context.py": "dave_case_context.py",
     "dave_field_guidance.py": "dave_field_guidance.py",
+    "dave_evidence.py": "dave_evidence.py",
     "tests/field_case_replay.py": "field_case_replay.py",
     "tests/server_case_worker.py": "server_case_worker.py",
     "tests/replay_model_adapter.py": "replay_model_adapter.py",
@@ -161,6 +162,7 @@ def main():
     (output / "run-info.json").write_text(json.dumps({
         "source_revision": args.revision, "previous_container": args.previous_container,
         "suite": selected_suite,
+        "frozen_answer_baseline_revision": "1809839d5a72261e5a46aec4eb2d61620fd34e4f",
         "source_sha256": hashes, "model": environment.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001"),
         "model_profile": environment.get("DAVE_REPLAY_MODEL_PROFILE", "original-service-settings"),
         "comparison_baseline_revision": "54f5287ed920e36738b40cdb72565e5075d79c40",

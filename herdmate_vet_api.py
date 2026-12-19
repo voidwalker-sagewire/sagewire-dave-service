@@ -56,6 +56,7 @@ from dave_medications import (
 )
 from dave_case_context import build_case_context, case_context_instructions, response_issues, REFERENCE_ONLY_FAILURES
 from dave_field_guidance import field_references, field_information_reply, guarded_fallback
+from dave_evidence import select_evidence, reference_header, APPLICATION_RULES
 
 app = FastAPI(title="HerdMate DAVE Vet AI", version="4.0.0")
 
@@ -94,7 +95,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-14"
+CONVERSATION_POLICY_REVISION = "field-evidence-15"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -824,7 +825,9 @@ async def ask_vet(q: VetQuestion):
         if information_reply:
             reply_origin = "field_reference"
     # Checked information replies do not require an embedding/model call.
-    vet_results = checked_references + ([] if information_reply else search_knowledge(knowledge_query(q.question, history)))
+    vet_results, evidence_selection = select_evidence(
+        case_context, checked_references,
+        [] if information_reply else search_knowledge(knowledge_query(q.question, history)))
     past_cases = search_memory(q.question, scope_id, q.session_id, history)
 
     # Build dynamic system prompt
@@ -862,7 +865,7 @@ async def ask_vet(q: VetQuestion):
             source = meta.get("source", "veterinary reference")
             reference_id = f"V{index}"
             reference_map[reference_id] = source
-            vet_ctx += f"\n[{reference_id}] Source: {source}\n{doc}\n"
+            vet_ctx += f"\n[{reference_id}] Source: {source}\nEvidence metadata: {reference_header(meta)}\n{doc}\n"
         dynamic_system += vet_ctx
     else:
         dynamic_system += "\n\nNo veterinary reference passages were retrieved for this question."
@@ -880,7 +883,7 @@ async def ask_vet(q: VetQuestion):
         dynamic_system += mem_ctx
 
     # Apply response requirements after retrieved context, including on repairs.
-    dynamic_system += "\n\n" + UNCERTAINTY_RESPONSE_RULES
+    dynamic_system += "\n\n" + UNCERTAINTY_RESPONSE_RULES + APPLICATION_RULES
 
     # Build conversation
     claude_messages = model_history(history)
@@ -1000,7 +1003,7 @@ async def ask_vet(q: VetQuestion):
                                 "text": getattr(block, "text", None),
                                 "input": getattr(block, "input", None)} for block in getattr(response, "content", [])],
                     "reference_ids": list(reference_map),
-                    "references": [{"id": f"V{i}", "source": (meta or {}).get("source"), "passage": doc}
+                    "references": [{"id": f"V{i}", "source": (meta or {}).get("source"), "passage": doc, "evidence_metadata": meta}
                                    for i, (doc, meta) in enumerate(vet_results, 1)],
                 }, indent=2, ensure_ascii=False))
             except Exception:
@@ -1026,10 +1029,12 @@ async def ask_vet(q: VetQuestion):
                 "model_attempts": model_attempts,
                 "known_failure_flags": list(dict.fromkeys(known_failure_flags)),
                 "case_context": case_context,
+                "evidence_selection": evidence_selection,
                 "user_named_medication_references": medication_keys,
-                "references": [{"id": f"V{i}", "source": (meta or {}).get("source"), "passage": doc}
+                "references": [{"id": f"V{i}", "source": (meta or {}).get("source"), "passage": doc, "evidence_metadata": meta}
                                for i, (doc, meta) in enumerate(vet_results, 1)],
                 "answer": answer, "sources": sources,
+                "validated_reply": json.loads(raw_answer),
             }, indent=2, ensure_ascii=False))
         except Exception:
             print("DAVE could not save replay evidence diagnostics", flush=True)

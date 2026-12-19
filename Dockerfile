@@ -36,6 +36,7 @@ COPY dave_fact_provenance.py .
 COPY dave_medications.py .
 COPY dave_case_context.py .
 COPY dave_field_guidance.py .
+COPY dave_evidence.py .
 COPY herdmate_vet_ingest.py .
 COPY unl_sources.txt .
 

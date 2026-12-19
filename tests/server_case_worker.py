@@ -25,9 +25,10 @@ def attach_reference_evidence(report, output):
             continue
         supplied = {}
         for reference in trace["references"]:
-            key = hashlib.sha256(json.dumps([reference.get("source"), reference["passage"]],
+            key = hashlib.sha256(json.dumps([reference.get("source"), reference["passage"], reference.get("evidence_metadata", {})],
                                             ensure_ascii=False).encode()).hexdigest()
-            catalog[key] = {"source": reference.get("source"), "passage": reference["passage"]}
+            catalog[key] = {"source": reference.get("source"), "passage": reference["passage"],
+                            "evidence_metadata": reference.get("evidence_metadata", {})}
             supplied[reference["id"]] = key
         turn["supplied_reference_map"] = supplied
     report["reference_catalog"] = catalog
