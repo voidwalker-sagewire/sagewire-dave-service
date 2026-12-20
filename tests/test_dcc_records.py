@@ -1,0 +1,199 @@
+import ast
+import asyncio
+import copy
+import json
+import os
+from pathlib import Path
+import types
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from datetime import datetime
+
+import dave_dcc_records as dcc
+
+
+def fixture():
+    return {"read_at":"2026-12-19T19:00:00+00:00", "user":{"subject":"verified-sub","email":"owner@example.com"}, "tables":{
+        "animals":[{"LIN":"lin-cow", "FarmID":"DCC", "EarTag":"149", "AnimalType":"Cow", "Status":"Active", "UHFNumber":"740086010000149"},
+                   {"LIN":"lin-calf", "FarmID":"DCC", "EarTag":"149", "AnimalType":"Heifer", "Status":"Active", "UHFNumber":"740086010000353", "BirthDate":"2026-03-27"},
+                   {"LIN":"lin-other", "FarmID":"DCC", "EarTag":"83", "AnimalType":"Steer", "Status":"Active"}],
+        "weights":[{"WeightID":"w1", "LIN":"lin-calf", "WeightLb":"540", "WeighedAt":"12/10/2026 0:00:00", "Void reason":""},
+                   {"WeightID":"void", "LIN":"lin-calf", "WeightLb":"999", "Void reason":"mistake"},
+                   {"WeightID":"other", "LIN":"lin-cow", "WeightLb":"1300", "Void reason":""}],
+        "treatments":[{"TreatmentID":"t1", "Animal":"lin-calf", "GivenAt":"12/10/2026", "Product":"Recorded product", "Amount":"2", "Unit":"cc", "Route":"Other", "RecordStatus":"Recorded", "WithdrawalStatus":"Needs review", "Group work":"g1"},
+                      {"TreatmentID":"v1", "Animal":"lin-calf", "RecordStatus":"Voided"},
+                      {"TreatmentID":"x1", "Animal":"lin-cow", "Product":"Other animal's product", "RecordStatus":"Recorded"}],
+        "cases":[{"CaseID":"c1", "Animal":"lin-calf", "OpenedAt":"12/10/2026", "Reason":"Historic reason", "Status":"Open"}]
+    }}
+
+
+class SelectionTests(unittest.TestCase):
+    def test_reused_tag_asks_before_joining_histories(self):
+        selected=dcc.choose(fixture(),"What treatments did calf 149 get?")
+        self.assertEqual(selected["status"],"clarification_required")
+        self.assertEqual(len(selected["choices"]),2)
+
+    def test_selected_lin_resolves_reused_tag(self):
+        selected=dcc.choose(fixture(),"What did calf 149 get?",selected_lin="lin-calf")
+        self.assertEqual(selected["animal"]["LIN"],"lin-calf")
+
+    def test_exact_epc_and_tail_alias(self):
+        for tag in ("740086010000353","000353"):
+            self.assertEqual(dcc.choose(fixture(),"What is her history?",tag)["animal"]["LIN"],"lin-calf")
+        self.assertEqual(dcc.choose(fixture(),"history?","53")["status"],"not_found")
+
+    def test_new_animal_overrides_previous_selection(self):
+        self.assertEqual(dcc.choose(fixture(),"What about steer 83?",selected_lin="lin-calf")["animal"]["LIN"],"lin-other")
+
+    def test_multiple_animals_not_blended(self):
+        self.assertEqual(dcc.choose(fixture(),"Compare calf 149 and steer 83")["status"],"clarification_required")
+
+    def test_no_identifier_does_not_claim_lookup(self):
+        self.assertEqual(dcc.choose(fixture(),"He is eating")["status"],"not_selected")
+
+
+class HistoryTests(unittest.TestCase):
+    def test_lin_join_no_other_animal_or_void_entry(self):
+        s=fixture(); h=dcc.history(s,s["tables"]["animals"][1])
+        self.assertEqual(h["counts"]["weights"],1)
+        self.assertEqual(h["counts"]["treatments"],1)
+        self.assertEqual(h["weights"][0]["WeightLb"],"540")
+        self.assertEqual(h["treatments"][0]["Route"],"Other")
+        self.assertEqual(h["treatments"][0]["WithdrawalStatus"],"Needs review")
+        self.assertNotIn("Other animal's product",json.dumps(h))
+
+    def test_group_duplicate_exact_key_included_once(self):
+        s=fixture();s["tables"]["treatments"].append(copy.deepcopy(s["tables"]["treatments"][0]))
+        self.assertEqual(dcc.history(s,s["tables"]["animals"][1])["counts"]["treatments"],1)
+
+    def test_conflicting_duplicate_fails(self):
+        s=fixture();t=copy.deepcopy(s["tables"]["treatments"][0]);t["Amount"]="8";s["tables"]["treatments"].append(t)
+        with self.assertRaises(dcc.RecordsError):dcc.history(s,s["tables"]["animals"][1])
+
+    def test_correction_replaces_prior_entry(self):
+        s=fixture();s["tables"]["treatments"].append({"TreatmentID":"t2","Animal":"lin-calf","CorrectsTreatment":"t1","RecordStatus":"Recorded","Amount":"3"})
+        h=dcc.history(s,s["tables"]["animals"][1]);self.assertEqual([t["TreatmentID"] for t in h["treatments"]],["t2"])
+
+    def test_empty_history_is_scoped_not_never_treated(self):
+        s=fixture();h=dcc.history(s,s["tables"]["animals"][2]);self.assertEqual(h["counts"]["weights"],0)
+        self.assertIn("Legacy archives",h["coverage"])
+        self.assertIn("NOT that no treatment",dcc.PATIENT_RULES)
+
+    def test_date_order_and_omissions_disclosed(self):
+        s=fixture();s["tables"]["weights"]=[{"WeightID":str(i),"LIN":"lin-calf","WeighedAt":"12/19/2026", "WeightLb":str(i)} for i in range(65)]
+        h=dcc.history(s,s["tables"]["animals"][1]);self.assertEqual(h["omitted"]["weights"],5)
+        self.assertGreater(dcc.date_key("12/10/2026"),dcc.date_key("2/10/2026"))
+
+
+class AccessTests(unittest.TestCase):
+    def test_persistent_source_config_and_environment_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'connection.json'
+            p.write_text(json.dumps({'schema_version':1,'enabled':True,'sheet_id':'persistent-current-sheet-12345'}))
+            with patch.dict(os.environ,{'DCC_RECORDS_CONFIG_FILE':str(p),'DCC_RECORDS_SHEET_ID':''}):
+                self.assertEqual(dcc.configured_sheet_id(),'persistent-current-sheet-12345')
+                p.write_text('{broken')
+                with self.assertRaises(dcc.RecordsError):dcc.configured_sheet_id()
+                with patch.dict(os.environ,{'DCC_RECORDS_SHEET_ID':'explicit-current-sheet-12345'}):
+                    self.assertEqual(dcc.configured_sheet_id(),'explicit-current-sheet-12345')
+
+    def test_anonymous_status_requires_signin_before_source_or_network(self):
+        h=Mock()
+        with patch.object(dcc,'configured_sheet_id',side_effect=AssertionError('must authenticate first')):
+            with self.assertRaises(dcc.RecordsError) as e:dcc.read_snapshot(h,None)
+        self.assertEqual(e.exception.status,401);h.get.assert_not_called()
+
+    def http(self, bad=None):
+        http=Mock();ranges=[]
+        for key,(name,cols,required) in dcc.TABLES.items():
+            headers=sorted(required)
+            ranges.append({"values":[headers]})
+        if bad=='schema':ranges[1]['values']=[["wrong header"]]
+        http.get.side_effect=[Mock(ok=True,status_code=200,json=lambda:{"sub":"real","email":"real@example.com","email_verified":True}),
+                              Mock(ok=bad!='403',status_code=403 if bad=='403' else 200,json=lambda:{"valueRanges":ranges})]
+        return http
+
+    def test_no_client_email_or_service_account_fallback(self):
+        h=self.http()
+        with self.assertRaises(dcc.RecordsError) as e:dcc.identity(h,None)
+        self.assertEqual(e.exception.status,401);h.get.assert_not_called()
+
+    @patch.dict(os.environ,{"DCC_RECORDS_SHEET_ID":"configured-current-sheet-12345"})
+    def test_bearer_auth_and_read_only_batch_no_client_sheet(self):
+        http=self.http();s=dcc.read_snapshot(http,"Bearer private-test-token")
+        self.assertEqual(s["user"]["subject"],"real")
+        self.assertIn("configured-current-sheet-12345",http.get.call_args.args[0])
+        self.assertEqual(http.get.call_args.kwargs["headers"]["Authorization"],"Bearer private-test-token")
+        http.post.assert_not_called()
+
+    @patch.dict(os.environ,{"DCC_RECORDS_SHEET_ID":"configured-current-sheet-12345"})
+    def test_denied_or_missing_tables_fail_closed(self):
+        for bad in ('403','schema'):
+            with self.assertRaises(dcc.RecordsError) as e:dcc.read_snapshot(self.http(bad),"Bearer test-token")
+            self.assertIn(e.exception.status,(403,503))
+
+    def test_unverified_identity_rejected(self):
+        http=Mock();http.get.return_value=Mock(ok=True,status_code=200,json=lambda:{"sub":"spoofed","email_verified":False})
+        with self.assertRaises(dcc.RecordsError):dcc.identity(http,"Bearer test-token")
+
+
+class EndpointTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from fastapi import HTTPException, Response
+        from pydantic import BaseModel, Field
+        tree=ast.parse(Path('herdmate_vet_api.py').read_text())
+        wanted={'VetQuestion','VetAnswer','ask_vet','dcc_records_status'}
+        nodes=[n for n in tree.body if isinstance(n,(ast.ClassDef,ast.AsyncFunctionDef)) and n.name in wanted]
+        for n in nodes:
+            if hasattr(n,'decorator_list'):n.decorator_list=[]
+        cls.ns={'Optional':__import__('typing').Optional,'BaseModel':BaseModel,'Field':Field,'Response':Response,
+                'Header':lambda default:default,'HTTPException':HTTPException,'datetime':datetime,'os':os,
+                'dcc_records':dcc,'http_requests':Mock(),'VET_SYSTEM_PROMPT':'system',
+                'search_memory':Mock(return_value=[]),'search_knowledge':Mock(return_value=[]),
+                'save_to_memory':Mock(),'CLAUDE_MODEL':'unchanged','claude':Mock(),
+                'AnimalLookupUnavailable':RuntimeError,'find_animal':Mock(),'format_animal_context':Mock()}
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),'endpoint','exec'),cls.ns)
+
+    def run_ask(self,**kwargs):
+        from fastapi import Response
+        q=self.ns['VetQuestion'](question='What did calf 149 receive?',records_mode='dcc21',**kwargs)
+        self.ns['claude'].messages.create.return_value=types.SimpleNamespace(content=[types.SimpleNamespace(type='text',text='Historical entries only.')])
+        with patch.object(dcc,'read_snapshot',return_value=fixture()):
+            response=Response();answer=asyncio.run(self.ns['ask_vet'](q,response,'Bearer test'))
+        return answer,response
+
+    def test_ambiguous_is_no_model_call(self):
+        self.ns['claude'].reset_mock();answer,response=self.run_ask()
+        self.ns['claude'].messages.create.assert_not_called()
+        self.assertEqual(answer.records_status['status'],'clarification_required')
+        self.assertEqual(response.headers['cache-control'],'no-store')
+
+    def test_private_records_enter_prompt_never_legacy_memory(self):
+        self.ns['save_to_memory'].reset_mock();self.ns['search_memory'].reset_mock()
+        answer,_=self.run_ask(animal_lin='lin-calf',google_user_email='spoofed@example.com',herdmate_sheet_id='wrong-sheet')
+        prompt=self.ns['claude'].messages.create.call_args.kwargs['system']
+        self.assertIn('540',prompt);self.assertIn('Needs review',prompt)
+        self.assertNotIn("Other animal's product",prompt)
+        self.ns['save_to_memory'].assert_not_called();self.ns['search_memory'].assert_not_called()
+
+    def test_legacy_ask_cannot_use_configured_private_sheet(self):
+        from fastapi import HTTPException, Response
+        q=self.ns['VetQuestion'](question='Look up calf 149',herdmate_sheet_id='private-current-sheet',tag_epc='149')
+        self.ns['find_animal'].reset_mock()
+        with patch.object(dcc,'configured_sheet_id',return_value='private-current-sheet'):
+            with self.assertRaises(HTTPException) as e:asyncio.run(self.ns['ask_vet'](q,Response(),None))
+        self.assertEqual(e.exception.status_code,401);self.ns['find_animal'].assert_not_called()
+
+    def test_legacy_lookup_guard_runs_before_cache_and_service_token(self):
+        tree=ast.parse(Path('herdmate_vet_api.py').read_text())
+        fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='find_animal')
+        ns={'dcc_records':dcc,'AnimalLookupUnavailable':RuntimeError,'get_cached_animal':Mock(),'get_service_token':Mock()}
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),'lookup','exec'),ns)
+        with patch.object(dcc,'configured_sheet_id',return_value='private-current-sheet'):
+            with self.assertRaises(RuntimeError):ns['find_animal']('private-current-sheet','149')
+        ns['get_cached_animal'].assert_not_called();ns['get_service_token'].assert_not_called()
+
+
+if __name__=='__main__':unittest.main()

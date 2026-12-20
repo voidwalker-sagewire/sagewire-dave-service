@@ -34,7 +34,7 @@ import requests as http_requests
 from datetime import datetime
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Response, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -43,6 +43,7 @@ from chromadb.utils import embedding_functions
 import anthropic
 from google.oauth2.service_account import Credentials
 import google.auth.transport.requests
+import dave_dcc_records as dcc_records
 
 app = FastAPI(title="HerdMate DAVE Vet AI", version="4.0.0")
 
@@ -192,6 +193,8 @@ class VetQuestion(BaseModel):
     google_access_token: Optional[str] = None   # deprecated - server uses service account
     herdmate_sheet_id: Optional[str] = None
     google_user_email: Optional[str] = None
+    records_mode: Optional[str] = None
+    animal_lin: Optional[str] = None
 
 class VetAnswer(BaseModel):
     answer: str
@@ -200,6 +203,7 @@ class VetAnswer(BaseModel):
     confidence: str
     timestamp: str
     animal_context: Optional[dict] = None
+    records_status: Optional[dict] = None
 
 # ── GOOGLE SHEETS LOOKUP ──
 def sheets_get(token: str, sheet_id: str, range_name: str):
@@ -432,6 +436,14 @@ def find_animal(sheet_id: str, tag_identifier: str):
     """
     if not tag_identifier or not sheet_id:
         return None
+
+    # The private current workbook must never be read through this older,
+    # service-account-backed Scanner/Sentinel path, even from a warm cache.
+    try:
+        if sheet_id == dcc_records.configured_sheet_id():
+            raise AnimalLookupUnavailable("Use the authenticated DCC 2.1 records connection")
+    except dcc_records.RecordsError:
+        raise AnimalLookupUnavailable("The DCC source configuration needs attention") from None
 
     cache_key = f"{sheet_id}_{tag_identifier}"
     cached = get_cached_animal(cache_key)
@@ -669,7 +681,7 @@ You have access to:
 
 # ── MAIN ENDPOINT ──
 @app.post("/vet/ask", response_model=VetAnswer)
-async def ask_vet(q: VetQuestion):
+async def ask_vet(q: VetQuestion, response: Response, authorization: Optional[str] = Header(None)):
     if not q.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
@@ -678,7 +690,40 @@ async def ask_vet(q: VetQuestion):
     # Look up animal if tag provided
     animal_record = None
     animal_context = ""
-    if q.tag_epc and q.herdmate_sheet_id:
+    records_status = None
+    private_records = q.records_mode == "dcc21"
+    if q.records_mode and not private_records:
+        raise HTTPException(400, "Unknown records connection")
+    if private_records:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            snapshot = dcc_records.read_snapshot(http_requests, authorization)
+            selection = dcc_records.choose(snapshot, q.question, q.tag_epc, q.animal_lin)
+            records_status = {"source": "DCC 2.1", "read_at": snapshot["read_at"], **selection}
+            if selection["status"] in ("clarification_required", "not_found"):
+                return VetAnswer(answer=selection["message"], sources=[], similar_past_cases=[],
+                                 confidence="low", timestamp=datetime.now().isoformat(),
+                                 records_status=records_status)
+            if selection["status"] == "found":
+                if q.animal_lin and q.animal_lin != selection["animal"]["LIN"]:
+                    q.conversation_history = []
+                animal_record = dcc_records.history(snapshot, selection["animal"])
+                animal_context = dcc_records.prompt_context(animal_record)
+                records_status = {"status": "found", "source": "DCC 2.1", "read_at": snapshot["read_at"],
+                                  "animal": animal_record["animal"], "counts": animal_record["counts"],
+                                  "omitted": animal_record["omitted"], "coverage": animal_record["coverage"]}
+            else:
+                animal_context = dcc_records.PATIENT_RULES + "\nNo animal selected. No patient history loaded."
+        except dcc_records.RecordsError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+        effective_user_id = "dcc21:" + snapshot["user"]["subject"]
+    if not private_records and q.herdmate_sheet_id:
+        try:
+            if q.herdmate_sheet_id == dcc_records.configured_sheet_id():
+                raise HTTPException(401, "Use the authenticated DCC 2.1 records connection.")
+        except dcc_records.RecordsError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+    if not private_records and q.tag_epc and q.herdmate_sheet_id:
         try:
             animal_record = find_animal(q.herdmate_sheet_id, q.tag_epc)
         except AnimalLookupUnavailable as e:
@@ -691,7 +736,9 @@ async def ask_vet(q: VetQuestion):
 
     # RAG search
     vet_results = search_knowledge(q.question)
-    past_cases = search_memory(q.question, effective_user_id)
+    # Private patient answers must never enter the legacy, client-email-keyed
+    # field-memory collection. Re-read the source on every DCC question.
+    past_cases = [] if private_records else search_memory(q.question, effective_user_id)
 
     # Build dynamic system prompt
     dynamic_system = VET_SYSTEM_PROMPT
@@ -712,10 +759,11 @@ async def ask_vet(q: VetQuestion):
         dynamic_system += "\n\n" + animal_context
 
     ctx_parts = []
-    if q.operation: ctx_parts.append(f"Operation: {q.operation}")
+    if private_records: ctx_parts.append("Operation: DCC 2.1")
+    elif q.operation: ctx_parts.append(f"Operation: {q.operation}")
     if q.pasture: ctx_parts.append(f"Pasture: {q.pasture}")
     if q.weather: ctx_parts.append(f"Weather: {q.weather}")
-    if q.tag_epc and not animal_record: ctx_parts.append(f"Scanned tag: {q.tag_epc} (no record found)")
+    if not private_records and q.tag_epc and not animal_record: ctx_parts.append(f"Scanned tag: {q.tag_epc} (no record found)")
     if ctx_parts:
         dynamic_system += "\n\n--- FIELD CONTEXT ---\n" + "\n".join(ctx_parts)
 
@@ -768,17 +816,18 @@ async def ask_vet(q: VetQuestion):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI response failed: {str(e)}")
 
-    save_to_memory(
-        question=q.question,
-        answer=answer,
-        metadata={
-            "user_id": effective_user_id,
-            "operation": q.operation or "",
-            "pasture": q.pasture or "",
-            "tag_epc": q.tag_epc or "",
-            "weather": q.weather or ""
-        }
-    )
+    if not private_records:
+        save_to_memory(
+            question=q.question,
+            answer=answer,
+            metadata={
+                "user_id": effective_user_id,
+                "operation": q.operation or "",
+                "pasture": q.pasture or "",
+                "tag_epc": q.tag_epc or "",
+                "weather": q.weather or ""
+            }
+        )
 
     return VetAnswer(
         answer=answer,
@@ -786,8 +835,21 @@ async def ask_vet(q: VetQuestion):
         similar_past_cases=past_case_summaries[:2],
         confidence="high" if vet_results else "low",
         timestamp=datetime.now().isoformat(),
-        animal_context=animal_record
+        animal_context=animal_record,
+        records_status=records_status
     )
+
+
+@app.get("/vet/records/status")
+async def dcc_records_status(response: Response, authorization: Optional[str] = Header(None)):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        snapshot = dcc_records.read_snapshot(http_requests, authorization)
+    except dcc_records.RecordsError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    return {"status": "connected", "source": "DCC 2.1", "read_at": snapshot["read_at"],
+            "email": snapshot["user"]["email"], "read_only": True,
+            "coverage": [table[0] for table in dcc_records.TABLES.values()]}
 
 # ── SENTINEL ANIMAL LOOKUP ──
 
