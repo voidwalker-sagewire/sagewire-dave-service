@@ -59,11 +59,12 @@ class HistoryTests(unittest.TestCase):
         self.assertFalse(dcc.is_history_question('What weights are recorded for calf 149? He is struggling to breathe.'))
         self.assertFalse(dcc.is_history_question('What treatments could help calf 149 breathe?'))
 
-    def test_history_render_preserves_unknown_route_units_and_review_status(self):
+    def test_history_render_keeps_treatment_facts_and_names_missing_withdrawal_input(self):
         s=fixture();h=dcc.history(s,s['tables']['animals'][1]);text=dcc.history_answer(h)
         self.assertIn('540 lb',text);self.assertIn('2 cc',text);self.assertIn('route: Other',text)
-        self.assertIn('Needs review',text);self.assertNotIn("Other animal's product",text)
-        self.assertIn('not verified current findings',text)
+        self.assertNotIn('Needs review',text);self.assertNotIn("Other animal's product",text)
+        self.assertNotIn('not verified current findings',text)
+        self.assertIn('Withdrawal period not set: Recorded product.',text)
 
     def test_lin_join_no_other_animal_or_void_entry(self):
         s=fixture(); h=dcc.history(s,s["tables"]["animals"][1])
@@ -95,6 +96,55 @@ class HistoryTests(unittest.TestCase):
         s=fixture();s["tables"]["weights"]=[{"WeightID":str(i),"LIN":"lin-calf","WeighedAt":"12/19/2026", "WeightLb":str(i)} for i in range(65)]
         h=dcc.history(s,s["tables"]["animals"][1]);self.assertEqual(h["omitted"]["weights"],5)
         self.assertGreater(dcc.date_key("12/10/2026"),dcc.date_key("2/10/2026"))
+
+
+class WithdrawalPresentationTests(unittest.TestCase):
+    def treatment(self, **changes):
+        t=copy.deepcopy(fixture()['tables']['treatments'][0]);t.update(changes);return t
+
+    def test_missing_optional_details_do_not_invalidate_saved_end_date(self):
+        t=self.treatment(MeatHoldUntil='12/31/2026 0:00:00',LotNumber='',InstructionsSource='',Veterinarian='',WithdrawalBasis='',VetInstructions='')
+        self.assertEqual(dcc.withdrawal_information(t)['missing'],[])
+        s=fixture();s['tables']['treatments']=[t];answer=dcc.history_answer(dcc.history(s,s['tables']['animals'][1]))
+        self.assertIn('meat withdrawal ends: 12/31/2026',answer)
+        self.assertNotIn('Needs review',answer);self.assertNotIn('Withdrawal calculations:',answer)
+        self.assertNotIn('Clear',answer)
+
+    def test_legacy_recorded_status_alone_cannot_supply_an_absent_period(self):
+        info=dcc.withdrawal_information(self.treatment(WithdrawalStatus='Recorded'))
+        self.assertEqual(info['missing'],['withdrawal period not set'])
+
+    def test_product_and_date_missing_are_named_individually(self):
+        info=dcc.withdrawal_information(self.treatment(Product='',GivenAt='',MeatHoldUntil='12/31/2026'))
+        self.assertEqual(info['missing'],['treatment date missing','product missing'])
+
+    def test_saved_manual_end_date_does_not_require_a_review_certificate(self):
+        info=dcc.withdrawal_information(self.treatment(VetMeatHoldUntil='1/24/2027',VetInstructions='',Veterinarian=''))
+        self.assertEqual(info['meat_end'],'1/24/2027');self.assertEqual(info['missing'],[])
+
+    def test_zero_day_period_still_needs_a_saved_end_date(self):
+        info=dcc.withdrawal_information(self.treatment(LabelMeatDays='0'))
+        self.assertEqual(info['missing'],['withdrawal end date not set'])
+
+    def test_specific_route_issue_is_retained_without_a_blanket_treatment_warning(self):
+        info=dcc.withdrawal_information(self.treatment(WithdrawalStatus='Withdrawal period not set for this route'))
+        self.assertEqual(info['missing'],['withdrawal period not set for this route'])
+
+    def test_optional_fields_remain_empty_and_the_original_record_is_unchanged(self):
+        s=fixture();before=copy.deepcopy(s);h=dcc.history(s,s['tables']['animals'][1]);dcc.history_answer(h)
+        self.assertEqual(s,before);self.assertEqual(h['treatments'][0]['WithdrawalStatus'],'Needs review')
+        self.assertEqual(h['treatments'][0]['VetInstructions'],'')
+
+    def test_history_groups_one_specific_missing_input_instead_of_repeating_per_row(self):
+        s=fixture();t=self.treatment(TreatmentID='t2',Product='Second product');s['tables']['treatments'].append(t)
+        answer=dcc.history_answer(dcc.history(s,s['tables']['animals'][1]))
+        self.assertEqual(answer.count('Withdrawal period not set:'),1)
+        self.assertIn('Recorded product, Second product.',answer)
+
+    def test_model_rules_accept_ordinary_history_without_turning_it_into_new_treatment(self):
+        self.assertIn('ordinary ranch treatment history',dcc.PATIENT_RULES)
+        self.assertIn('Do not turn a',dcc.PATIENT_RULES)
+        self.assertIn('before planning any new injection',dcc.PATIENT_RULES)
 
 
 class AccessTests(unittest.TestCase):
