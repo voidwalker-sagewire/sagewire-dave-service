@@ -34,3 +34,36 @@ Read-only `tests/inspect_records_deployment.py` identifies the actual Docker or 
 The Dec 19 host inspection matched the production API source to main 6304a64 and the standalone page to the reviewed old page on both hosts. `tests/apply_dcc_records.py` installs the pinned, checksum-verified payload into those labeled containers, writes only source configuration to the existing `/data` volume, and saves private host-side backups/receipts. It leaves all systemd copies alone. It compiles the API files, restarts only the labeled API container, verifies reference counts and anonymous denial, then installs the web assets. Piper also checks public asset hashes. A failed stage restores that host's previous files and restarts the old API when needed. A rerun with identical code/config is a no-op. Concurrent unrelated deployments cause a stop rather than overwrite. Retain the matching Git changes in the API and Scanner deployment repositories before later Coolify rebuilds; updating a running container alone is not deployment-source persistence.
 
 After deploying API + both web assets and configuring the verified source, confirm anonymous `/vet/records/status` returns 401, public reference status remains healthy, and the signed-in page reports DCC 2.1. Test an ambiguous tag, choose the spring-born animal, verify dates/counts, and check a second animal with no history. A positive records status is required before calling it live. Retain previous image/code/config for rollback. Git publication and offline tests alone are not production activation.
+
+## Ordinary treatment history (2026-12-21)
+
+DCC's existing records remain normal treatment history. Optional amounts, routes,
+administering-person details, lot numbers and source notes can remain blank.
+Routine Dave history answers list the saved entries without blanket unconfirmed
+or review language. The renderer groups only specific missing withdrawal inputs.
+Saved withdrawal dates are displayed without requiring lot numbers or reviewer
+approval. No date is guessed from a product name, and the history renderer never
+announces current slaughter clearance.
+
+The corresponding AppSheet change is recorded in `appsheet/withdrawal_rules.json`.
+It was saved in place as version 1.000364, with 1.000363 as the prior restore point.
+No tables, navigation, group materialization, treatment facts, weights or correction
+history were rearranged. Active holds take priority before every clear outcome;
+voids and superseded treatments remain excluded. A configured preset can calculate
+its existing full-final-day end date only with an active, exact product, route and
+species match; manual end dates remain available. No lot, reviewer name or source
+certificate is a prerequisite. Existing broad status values are retained in stored
+data but are hidden from ordinary forms and ignored by the new virtual summaries.
+
+Validation: the AppSheet expression test evaluated 374 saved treatment rows,
+including all six entries for the selected 149 heifer. The six entries showed
+`Withdrawal period not set`, and superseded-correction handling remained intact.
+Backend tests exercise blank optional fields, existing end dates, a missing product
+or treatment date, zero-day periods, grouped missing inputs and the no-model records
+path. No paid replay or patient-data edits are part of this change.
+
+`tests/apply_ordinary_history.py` installs only `dave_dcc_records.py` on the active
+Dave host. It verifies immutable downloads and known live controller/module hashes,
+backs up the previous module, checks a synthetic renderer example without a model
+call, preserves the reference count and anonymous 401, and rolls back on failure.
+The frozen clinical baseline and the separate clinical replay branch are untouched.
