@@ -694,6 +694,13 @@ async def ask_vet(q: VetQuestion, response: Response, authorization: Optional[st
     private_records = q.records_mode == "dcc21"
     if q.records_mode and not private_records:
         raise HTTPException(400, "Unknown records connection")
+    history_question = dcc_records.is_history_question(q.question, q.tag_epc or q.animal_lin)
+    if history_question and not private_records:
+        response.headers["Cache-Control"] = "no-store"
+        return VetAnswer(
+            answer="This page is not connected to DCC 2.1 records. Your question already includes an animal identifier; you do not need to repeat it. Open " + dcc_records.RECORDS_ENTRY + " and use Sign in for DCC records. No treatment or weight history was retrieved for this reply.",
+            sources=[], similar_past_cases=[], confidence="not_checked", timestamp=datetime.now().isoformat(),
+            records_status={"status":"connection_required", "entry_url":dcc_records.RECORDS_ENTRY})
     if private_records:
         response.headers["Cache-Control"] = "no-store"
         try:
@@ -717,6 +724,10 @@ async def ask_vet(q: VetQuestion, response: Response, authorization: Optional[st
         except dcc_records.RecordsError as exc:
             raise HTTPException(exc.status, str(exc)) from None
         effective_user_id = "dcc21:" + snapshot["user"]["subject"]
+        if history_question and animal_record:
+            return VetAnswer(answer=dcc_records.history_answer(animal_record), sources=[], similar_past_cases=[],
+                             confidence="record_snapshot", timestamp=datetime.now().isoformat(),
+                             animal_context=animal_record, records_status=records_status)
     if not private_records and q.herdmate_sheet_id:
         try:
             if q.herdmate_sheet_id == dcc_records.configured_sheet_id():
@@ -757,6 +768,8 @@ async def ask_vet(q: VetQuestion, response: Response, authorization: Optional[st
 
     if animal_context:
         dynamic_system += "\n\n" + animal_context
+    elif not private_records:
+        dynamic_system += "\n\nNo patient record was retrieved. Conversation text and old field cases are not live DCC records. Do not promise that another tag reply will retrieve records; the user must connect through " + dcc_records.RECORDS_ENTRY + "."
 
     ctx_parts = []
     if private_records: ctx_parts.append("Operation: DCC 2.1")
@@ -1479,3 +1492,4 @@ async def health():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=SERVER_PORT)
+
