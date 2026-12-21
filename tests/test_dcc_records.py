@@ -155,7 +155,7 @@ class EndpointTests(unittest.TestCase):
         from fastapi import HTTPException, Response
         from pydantic import BaseModel, Field
         tree=ast.parse(Path('herdmate_vet_api.py').read_text())
-        wanted={'VetQuestion','VetAnswer','ask_vet','dcc_records_status'}
+        wanted={'VetQuestion','VetAnswer','ask_vet','dcc_records_status','dcc_records_entry_health'}
         nodes=[n for n in tree.body if isinstance(n,(ast.ClassDef,ast.AsyncFunctionDef)) and n.name in wanted]
         for n in nodes:
             if hasattr(n,'decorator_list'):n.decorator_list=[]
@@ -229,6 +229,12 @@ class EndpointTests(unittest.TestCase):
         self.assertIn('route: Other',answer.answer);self.assertEqual(answer.sources,[])
         self.ns['claude'].messages.create.assert_not_called();self.ns['save_to_memory'].assert_not_called()
         self.ns['search_knowledge'].assert_not_called()
+
+    def test_entry_health_shows_build_only_not_patient_data(self):
+        from fastapi import Response
+        r=Response();health=asyncio.run(self.ns['dcc_records_entry_health'](r))
+        self.assertEqual(health['build'],'records-3');self.assertFalse(health['patient_data'])
+        self.assertEqual(r.headers['cache-control'],'no-store');self.assertEqual(len(health),4)
 
 
 if __name__=='__main__':unittest.main()

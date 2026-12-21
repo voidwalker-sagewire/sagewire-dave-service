@@ -864,6 +864,13 @@ async def dcc_records_status(response: Response, authorization: Optional[str] = 
             "email": snapshot["user"]["email"], "read_only": True,
             "coverage": [table[0] for table in dcc_records.TABLES.values()]}
 
+
+@app.get("/vet/records/health")
+async def dcc_records_entry_health(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"build":"records-3", "records_entry":dcc_records.RECORDS_ENTRY,
+            "history_question_guard":True, "patient_data":False}
+
 # ── SENTINEL ANIMAL LOOKUP ──
 
 class AnimalLookupRequest(BaseModel):
