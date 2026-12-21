@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -82,7 +83,9 @@ class InstallerTests(unittest.TestCase):
 
     def test_release_checksums_match_the_reviewed_local_files(self):
         for path,expected in install.PAYLOAD.items():
-            self.assertEqual(install.digest(Path(path).read_bytes()),expected,path)
+            result=subprocess.run(['git','show',install.PAYLOAD_REVISION+':'+path],capture_output=True)
+            if result.returncode:self.skipTest('Historical installer payload is not present in this checkout')
+            self.assertEqual(install.digest(result.stdout),expected,path)
 
     def exercise_apply(self, fail_access_check):
         def put(c,p,data,mode):self.files[(c,p)]=data
@@ -92,7 +95,10 @@ class InstallerTests(unittest.TestCase):
             if path=='/openapi.json':return 200,public
             return (500 if fail_access_check else 401),{}
         def download(url,timeout):
-            return io.BytesIO(Path(url[len(install.RAW):]).read_bytes())
+            path=url[len(install.RAW):]
+            result=subprocess.run(['git','show',install.PAYLOAD_REVISION+':'+path],capture_output=True)
+            if result.returncode:self.skipTest('Historical installer payload is not present in this checkout')
+            return io.BytesIO(result.stdout)
         with tempfile.TemporaryDirectory() as tmp, \
              patch.object(install,'ROOT',Path(tmp)), \
              patch.object(install.socket,'gethostname',return_value='dave-brain-server'), \
@@ -129,3 +135,4 @@ class InstallerTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+

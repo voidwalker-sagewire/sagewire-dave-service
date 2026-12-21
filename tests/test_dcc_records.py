@@ -54,6 +54,17 @@ class SelectionTests(unittest.TestCase):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_records_only_question_does_not_capture_mixed_clinical_urgency(self):
+        self.assertTrue(dcc.is_history_question('What treatments and weights are recorded for calf 149?'))
+        self.assertFalse(dcc.is_history_question('What weights are recorded for calf 149? He is struggling to breathe.'))
+        self.assertFalse(dcc.is_history_question('What treatments could help calf 149 breathe?'))
+
+    def test_history_render_preserves_unknown_route_units_and_review_status(self):
+        s=fixture();h=dcc.history(s,s['tables']['animals'][1]);text=dcc.history_answer(h)
+        self.assertIn('540 lb',text);self.assertIn('2 cc',text);self.assertIn('route: Other',text)
+        self.assertIn('Needs review',text);self.assertNotIn("Other animal's product",text)
+        self.assertIn('not verified current findings',text)
+
     def test_lin_join_no_other_animal_or_void_entry(self):
         s=fixture(); h=dcc.history(s,s["tables"]["animals"][1])
         self.assertEqual(h["counts"]["weights"],1)
@@ -144,7 +155,7 @@ class EndpointTests(unittest.TestCase):
         from fastapi import HTTPException, Response
         from pydantic import BaseModel, Field
         tree=ast.parse(Path('herdmate_vet_api.py').read_text())
-        wanted={'VetQuestion','VetAnswer','ask_vet','dcc_records_status'}
+        wanted={'VetQuestion','VetAnswer','ask_vet','dcc_records_status','dcc_records_entry_health'}
         nodes=[n for n in tree.body if isinstance(n,(ast.ClassDef,ast.AsyncFunctionDef)) and n.name in wanted]
         for n in nodes:
             if hasattr(n,'decorator_list'):n.decorator_list=[]
@@ -195,5 +206,36 @@ class EndpointTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):ns['find_animal']('private-current-sheet','149')
         ns['get_cached_animal'].assert_not_called();ns['get_service_token'].assert_not_called()
 
+    def test_reported_old_page_question_never_calls_model_or_field_memory(self):
+        from fastapi import Response
+        for key in ['search_memory','search_knowledge','save_to_memory']:
+            self.ns[key].reset_mock()
+        self.ns['claude'].reset_mock()
+        q=self.ns['VetQuestion'](question='What treatments and weights are recorded for calf 149?')
+        answer=asyncio.run(self.ns['ask_vet'](q,Response(),None))
+        self.assertEqual(answer.records_status['status'],'connection_required')
+        self.assertIn('/dcc-vet.html',answer.answer);self.assertIn('do not need to repeat',answer.answer)
+        self.assertEqual(answer.sources,[]);self.assertEqual(answer.similar_past_cases,[])
+        for key in ['search_memory','search_knowledge','save_to_memory']:self.ns[key].assert_not_called()
+        self.ns['claude'].messages.create.assert_not_called()
+
+    def test_authenticated_history_question_returns_only_joined_records_without_model(self):
+        from fastapi import Response
+        self.ns['claude'].reset_mock();self.ns['save_to_memory'].reset_mock();self.ns['search_knowledge'].reset_mock()
+        q=self.ns['VetQuestion'](question='What treatments and weights are recorded for calf 149?',records_mode='dcc21',animal_lin='lin-calf')
+        with patch.object(dcc,'read_snapshot',return_value=fixture()):
+            answer=asyncio.run(self.ns['ask_vet'](q,Response(),'Bearer test'))
+        self.assertEqual(answer.confidence,'record_snapshot');self.assertIn('540 lb',answer.answer)
+        self.assertIn('route: Other',answer.answer);self.assertEqual(answer.sources,[])
+        self.ns['claude'].messages.create.assert_not_called();self.ns['save_to_memory'].assert_not_called()
+        self.ns['search_knowledge'].assert_not_called()
+
+    def test_entry_health_shows_build_only_not_patient_data(self):
+        from fastapi import Response
+        r=Response();health=asyncio.run(self.ns['dcc_records_entry_health'](r))
+        self.assertEqual(health['build'],'records-3');self.assertFalse(health['patient_data'])
+        self.assertEqual(r.headers['cache-control'],'no-store');self.assertEqual(len(health),4)
+
 
 if __name__=='__main__':unittest.main()
+
