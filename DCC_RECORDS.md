@@ -67,3 +67,26 @@ Dave host. It verifies immutable downloads and known live controller/module hash
 backs up the previous module, checks a synthetic renderer example without a model
 call, preserves the reference count and anonymous 401, and rolls back on failure.
 The frozen clinical baseline and the separate clinical replay branch are untouched.
+
+## UHF-first animal lookup (2026-12-22)
+
+Ordinary short animal numbers resolve against the UHF last four digits first.
+Numeric input shorter than four digits is left-padded with zeros (`149` means
+`0149`). Exact full UHF, LIN and LF identifiers remain supported. Only when
+there is no UHF match does the resolver fall back to the exact handwritten or
+printed EarTag. An explicit `ear tag`, `printed tag` or `handwritten tag` request
+can use that secondary identifier directly. Existing five/six-character UHF
+aliases are retained; short input never matches an arbitrary three-digit tail.
+
+The first matching identity tier wins. A prior selection cannot override a new,
+unique UHF match by sharing its ear tag. Multiple matches within a tier still
+require selection; a deliberate choice is retained for that tier and subsequent
+follow-up questions. No animal data, tag values or LIN history joins are changed.
+The UI puts the four-digit UHF identity first, with the separate ear tag beside
+it. Choices retain full UHF, type and birth/origin details. This also exposes
+source records that share a full UHF without silently choosing or merging them.
+
+Tests cover suffix/ear collisions, omitted leading zeros, duplicate full UHF and
+suffixes, stale selection, exact identifiers, no-model history responses, and
+LIN-only history joins. Mobile browser checks retain one document scroll and
+verify the UHF-first selected-animal display. The clinical baseline is unchanged.

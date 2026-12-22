@@ -30,18 +30,78 @@ def fixture():
 
 class SelectionTests(unittest.TestCase):
     def test_reused_tag_asks_before_joining_histories(self):
-        selected=dcc.choose(fixture(),"What treatments did calf 149 get?")
+        s=fixture()
+        for animal in s['tables']['animals']:animal['UHFNumber']=''
+        selected=dcc.choose(s,"What treatments did calf 149 get?")
         self.assertEqual(selected["status"],"clarification_required")
         self.assertEqual(len(selected["choices"]),2)
 
-    def test_selected_lin_resolves_reused_tag(self):
+    def test_unique_uhf_takes_priority_over_old_selection_with_matching_ear_tag(self):
         selected=dcc.choose(fixture(),"What did calf 149 get?",selected_lin="lin-calf")
-        self.assertEqual(selected["animal"]["LIN"],"lin-calf")
+        self.assertEqual(selected["animal"]["LIN"],"lin-cow")
 
     def test_exact_epc_and_tail_alias(self):
         for tag in ("740086010000353","000353"):
             self.assertEqual(dcc.choose(fixture(),"What is her history?",tag)["animal"]["LIN"],"lin-calf")
         self.assertEqual(dcc.choose(fixture(),"history?","53")["status"],"not_found")
+
+    def test_short_uhf_number_is_zero_padded_before_ear_tag(self):
+        for query in ['149','0149','353','0353']:
+            expected='lin-cow' if query.endswith('149') else 'lin-calf'
+            self.assertEqual(dcc.choose(fixture(),'history?',query)['animal']['LIN'],expected)
+
+    def test_unique_uhf_match_excludes_other_ear_tag_candidates(self):
+        s=fixture();s['tables']['animals'][2]['EarTag']='0353'
+        self.assertEqual(dcc.choose(s,'What weights are recorded for tag 0353?')['animal']['LIN'],'lin-calf')
+
+    def test_new_identifier_replaces_a_removed_previous_selection(self):
+        self.assertEqual(dcc.choose(fixture(),'tag 0353',selected_lin='removed')['animal']['LIN'],'lin-calf')
+        self.assertEqual(dcc.choose(fixture(),'What did she get?',selected_lin='removed')['status'],'clarification_required')
+
+    def test_suffix_collision_does_not_fall_back_to_unique_ear_tag(self):
+        s=fixture();s['tables']['animals'][2].update(UHFNumber='123456780000353',EarTag='0353',Status='Sold')
+        result=dcc.choose(s,'calf 0353')
+        self.assertEqual(result['status'],'clarification_required')
+        self.assertEqual({a['LIN'] for a in result['choices']},{'lin-calf','lin-other'})
+        self.assertEqual(dcc.choose(s,'calf 0353',selected_lin='lin-other')['animal']['LIN'],'lin-other')
+
+    def test_full_uhf_resolves_suffix_collision(self):
+        s=fixture();s['tables']['animals'][2]['UHFNumber']='123456780000353'
+        self.assertEqual(dcc.choose(s,'UHF 740086010000353')['animal']['LIN'],'lin-calf')
+
+    def test_duplicate_full_uhf_never_selects_one_record_automatically(self):
+        s=fixture();s['tables']['animals'][2]['UHFNumber']='740086010000353'
+        result=dcc.choose(s,'UHF 740086010000353')
+        self.assertEqual(result['status'],'clarification_required')
+        self.assertEqual(len(result['choices']),2)
+
+    def test_unknown_uhf_suffix_falls_back_to_exact_ear_tag(self):
+        self.assertEqual(dcc.choose(fixture(),'steer 83')['animal']['LIN'],'lin-other')
+        self.assertEqual(dcc.choose(fixture(),'tag 9999')['status'],'not_found')
+
+    def test_explicit_ear_tag_uses_secondary_identifier_even_with_uhf_match(self):
+        for label in ['ear tag','printed tag','handwritten tag']:
+            result=dcc.choose(fixture(),label+' 149')
+            self.assertEqual(result['status'],'clarification_required')
+            self.assertEqual(len(result['choices']),2)
+
+    def test_full_lin_lf_and_deictic_followup_stay_supported(self):
+        s=fixture();s['tables']['animals'][1]['LF840Number']='840123456789012'
+        for tag in ['lin-calf','840123456789012']:
+            self.assertEqual(dcc.choose(s,'history?',tag)['animal']['LIN'],'lin-calf')
+        self.assertEqual(dcc.choose(s,'What did she get?',selected_lin='lin-calf')['animal']['LIN'],'lin-calf')
+
+    def test_bare_tag_and_units_are_not_confused(self):
+        self.assertEqual(dcc.choose(fixture(),'353')['animal']['LIN'],'lin-calf')
+        self.assertEqual(dcc.choose(fixture(),'He weighs 353 lb and got 2 cc')['status'],'not_selected')
+
+    def test_no_suffix_cross_patient_history_or_source_changes(self):
+        s=fixture();before=copy.deepcopy(s)
+        for query,weight in [('0353','540'),('0149','1300')]:
+            a=dcc.choose(s,'tag '+query)['animal'];h=dcc.history(s,a)
+            self.assertEqual(h['weights'][0]['WeightLb'],weight)
+            self.assertIn('UHF '+query,dcc.history_answer(h))
+        self.assertEqual(s,before)
 
     def test_new_animal_overrides_previous_selection(self):
         self.assertEqual(dcc.choose(fixture(),"What about steer 83?",selected_lin="lin-calf")["animal"]["LIN"],"lin-other")
@@ -217,16 +277,16 @@ class EndpointTests(unittest.TestCase):
                 'AnimalLookupUnavailable':RuntimeError,'find_animal':Mock(),'format_animal_context':Mock()}
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'endpoint','exec'),cls.ns)
 
-    def run_ask(self,**kwargs):
+    def run_ask(self,question='What did calf 0353 receive?',**kwargs):
         from fastapi import Response
-        q=self.ns['VetQuestion'](question='What did calf 149 receive?',records_mode='dcc21',**kwargs)
+        q=self.ns['VetQuestion'](question=question,records_mode='dcc21',**kwargs)
         self.ns['claude'].messages.create.return_value=types.SimpleNamespace(content=[types.SimpleNamespace(type='text',text='Historical entries only.')])
         with patch.object(dcc,'read_snapshot',return_value=fixture()):
             response=Response();answer=asyncio.run(self.ns['ask_vet'](q,response,'Bearer test'))
         return answer,response
 
     def test_ambiguous_is_no_model_call(self):
-        self.ns['claude'].reset_mock();answer,response=self.run_ask()
+        self.ns['claude'].reset_mock();answer,response=self.run_ask(question='What did ear tag 149 receive?')
         self.ns['claude'].messages.create.assert_not_called()
         self.assertEqual(answer.records_status['status'],'clarification_required')
         self.assertEqual(response.headers['cache-control'],'no-store')
@@ -272,7 +332,7 @@ class EndpointTests(unittest.TestCase):
     def test_authenticated_history_question_returns_only_joined_records_without_model(self):
         from fastapi import Response
         self.ns['claude'].reset_mock();self.ns['save_to_memory'].reset_mock();self.ns['search_knowledge'].reset_mock()
-        q=self.ns['VetQuestion'](question='What treatments and weights are recorded for calf 149?',records_mode='dcc21',animal_lin='lin-calf')
+        q=self.ns['VetQuestion'](question='What treatments and weights are recorded for calf 0353?',records_mode='dcc21',animal_lin='lin-calf')
         with patch.object(dcc,'read_snapshot',return_value=fixture()):
             answer=asyncio.run(self.ns['ask_vet'](q,Response(),'Bearer test'))
         self.assertEqual(answer.confidence,'record_snapshot');self.assertIn('540 lb',answer.answer)
