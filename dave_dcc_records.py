@@ -19,18 +19,36 @@ TABLES = {
 RECORDS_ENTRY = "https://scanner.herdmate.ag/dcc-vet.html"
 
 
-def is_history_question(question, explicit_identifier=None):
-    """Recognize records-only questions; mixed clinical questions stay clinical."""
+def is_history_question(question, explicit_identifier=None, has_image=False):
+    """Recognize record reads, including a bare animal number.
+
+    A small positive vocabulary keeps symptoms, treatment decisions and photos
+    on the existing clinical path. Source records are rendered without a model.
+    """
     text = str(question or "")
     found = identifiers(text)
-    if not found and not explicit_identifier:
-        return False
-    if not re.search(r"\b(?:treatments?|weights?)\b", text, re.I) or not re.search(r"\b(?:records?|recorded|history|logs?)\b", text, re.I):
+    if has_image or (not found and not explicit_identifier):
         return False
     for value in found + ([str(explicit_identifier)] if explicit_identifier else []):
         text = re.sub(re.escape(value), " ", text, flags=re.I)
-    allowed = set("what which show list please me can you could would all the a an and or are is were was have has been recorded records record history log logs medical health treatment treatments weight weights for of on calf cow bull steer heifer animal tag number no get pull up my our about do we know saved in its his her to uhf epc lin ear printed handwritten".split())
-    return set(re.findall(r"[a-z]+", text.lower())).issubset(allowed)
+    text = re.sub(r"\bwhat['’]s\b", "what is", text, flags=re.I)
+    # Additional numbers can be a temperature, dose, date or another animal.
+    if re.search(r"\d", text):
+        return False
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    lookup_words = set("what which show please me can you could would all the a an for of on calf cow bull steer heifer animal tag number no get pull up my our about it its he his she her they their them to uhf epc lin ear printed handwritten tell look lookup".split())
+    history_words = set("list and or are is were was have has been recorded records record history log logs medical health treatment treatments weight weights do we know saved in did receive received given weigh weighed treated with summarize summary".split())
+    if not words.issubset(lookup_words | history_words):
+        return False
+    if words & {"can", "could", "would"} and not ("you" in words and words & {"show", "list", "tell", "pull", "look", "get", "summarize"}):
+        return False
+    if words.issubset(lookup_words):
+        return True
+    if words & {"record", "records", "recorded", "history", "log", "logs", "saved", "summary", "summarize"}:
+        return True
+    if words & {"did", "received", "given", "weighed", "treated"}:
+        return True
+    return bool(words & {"show", "list", "pull"} and words & {"treatment", "treatments", "weight", "weights"})
 
 
 def withdrawal_information(treatment):
@@ -233,8 +251,9 @@ def identifier_queries(question):
         item = (value, kind)
         if item not in found:
             found.append(item)
-    if not found and re.fullmatch(r"[0-9]+", str(question or "").strip()):
-        found.append((str(question).strip(), "auto"))
+    bare = re.fullmatch(r"\s*#?([0-9]+)[.!?]?\s*", str(question or ""))
+    if not found and bare:
+        found.append((bare.group(1), "auto"))
     return found
 
 

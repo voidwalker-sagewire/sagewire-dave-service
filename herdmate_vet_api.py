@@ -694,7 +694,7 @@ async def ask_vet(q: VetQuestion, response: Response, authorization: Optional[st
     private_records = q.records_mode == "dcc21"
     if q.records_mode and not private_records:
         raise HTTPException(400, "Unknown records connection")
-    history_question = dcc_records.is_history_question(q.question, q.tag_epc or q.animal_lin)
+    history_question = dcc_records.is_history_question(q.question, q.tag_epc or q.animal_lin, has_image=bool(q.image_base64))
     if history_question and not private_records:
         response.headers["Cache-Control"] = "no-store"
         return VetAnswer(

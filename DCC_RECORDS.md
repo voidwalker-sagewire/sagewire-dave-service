@@ -90,3 +90,25 @@ Tests cover suffix/ear collisions, omitted leading zeros, duplicate full UHF and
 suffixes, stale selection, exact identifiers, no-model history responses, and
 LIN-only history joins. Mobile browser checks retain one document scroll and
 verify the UHF-first selected-animal display. The clinical baseline is unchanged.
+
+## Plain record answers for short lookups (2026-12-23)
+
+Entering an animal number alone (for example `0353`) now uses the same direct
+records renderer as a full treatment/weight history question. Simple animal
+lookup and past-treatment questions also use that path. Previously these short
+requests reached the general model, which could repeat legacy `Needs review`
+values, endorse a processing protocol or attach unrelated veterinary references.
+
+A record-only answer starts with UHF last four, then the separate ear tag and
+animal type. It lists the saved weights and treatments, including dates, amounts
+and routes when present, plus recorded withdrawal dates or grouped specific
+missing withdrawal inputs. It does not infer age, protocol completeness, treatment
+quality, label compliance or current clearance. Sources and similar cases are
+empty, with no model, knowledge search or field-memory call. Old conversation
+commentary cannot override the saved entries or be repeated by the renderer.
+
+Questions containing new signs, treatment decisions, clearance requests or photos
+stay on the existing clinical path. The clinical prompt, model configuration,
+reference collection, frozen clinical baseline, authentication, animal identity
+priority, LIN joins, group deduplication and mobile page are unchanged. No patient
+values or legacy stored status values are rewritten.
