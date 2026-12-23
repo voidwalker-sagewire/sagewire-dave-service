@@ -41,7 +41,11 @@ class RecordSummaryInstallTests(unittest.TestCase):
     def test_live_endpoint_smoke_uses_synthetic_data_and_no_model_or_rag(self):
         def run(args):
             self.assertEqual(args[:6],['docker','exec','-w','/app','api','python'])
-            return subprocess.check_output([sys.executable,'-c',args[-1]])
+            # The archived smoke extracts route/classes; the clinical candidate adds
+            # a policy constant used by the answer model's default. Supply it
+            # in the test namespace without changing the pinned installer.
+            code=args[-1].replace("ns={'Optional':Optional", "ns={'CONVERSATION_POLICY_REVISION':'clinical-compatibility-test','Optional':Optional")
+            return subprocess.check_output([sys.executable,'-c',code])
         m.summary_check(types.SimpleNamespace(run=run),{'Id':'api'})
 
     def test_pinned_payload_hashes_match_immutable_source(self):

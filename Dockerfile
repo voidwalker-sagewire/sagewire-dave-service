@@ -32,6 +32,13 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 # App code
 COPY herdmate_vet_api.py .
 COPY dave_dcc_records.py .
+COPY dave_conversation.py .
+COPY dave_fact_provenance.py .
+COPY dave_medications.py .
+COPY dave_case_context.py .
+COPY dave_field_guidance.py .
+COPY dave_evidence.py .
+COPY dave_injection_boundary.py .
 COPY herdmate_vet_ingest.py .
 COPY unl_sources.txt .
 

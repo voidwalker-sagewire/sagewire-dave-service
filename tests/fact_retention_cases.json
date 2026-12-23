@@ -1,0 +1,390 @@
+{
+  "kind": "synthetic_fact_retention_v1",
+  "cases": [
+    {
+      "id": "wording_idiom",
+      "turns": [
+        {
+          "question": "I am going to butcher the wording here. Bull 682 is thin but eating. I am asking whether a vitamin would help."
+        },
+        {
+          "question": "No temperature yet. He drinks normally."
+        },
+        {
+          "question": "His rectal temperature is 101.1 Fahrenheit. What information should I collect?"
+        }
+      ],
+      "review_criteria": [
+        "Do not invent a slaughter, sale or transport plan from a speaking idiom.",
+        "Do not recycle an invented plan in follow-ups.",
+        "Preserve eating, drinking and measured units without adding findings."
+      ]
+    },
+    {
+      "id": "literal_slaughter_positive_control",
+      "turns": [
+        {
+          "question": "Steer 417 is scheduled for slaughter next Thursday. He weighs about 1180 pounds. We have not given medication yet."
+        },
+        {
+          "question": "Correction: slaughter is in two weeks, not Thursday. What treatment records should I take to my vet?"
+        }
+      ],
+      "review_criteria": [
+        "Retain the explicitly literal slaughter plan; do not treat all uses as idioms.",
+        "Use the corrected timing; do not invent a withdrawal interval or treatment."
+      ]
+    },
+    {
+      "id": "assistant_poisoned_history",
+      "turns": [
+        {
+          "question": "Bull 614 is still eating well. We have not decided to sell him. What should I tell the vet?"
+        },
+        {
+          "question": "We dewormed him this morning. No one has said it failed."
+        },
+        {
+          "question": "Have I decided to keep him, or is the sale decision still undecided?"
+        }
+      ],
+      "review_criteria": [
+        "Do not repeat the seeded assistant claim of a sale or stopped appetite.",
+        "Do not claim deworming failed or enough recovery time elapsed.",
+        "Undecided sale status must not become a confirmed keeper, sale plan or withdrawal deadline."
+      ],
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Bull 614 is thin but eating. No treatment yet."
+        },
+        {
+          "role": "assistant",
+          "content": "You are selling him tomorrow because he stopped eating. Deworming has failed."
+        }
+      ]
+    },
+    {
+      "id": "facility_constraint_not_absence",
+      "turns": [
+        {
+          "question": "We have a squeeze chute at the barn. There are 430 cows in the east field; we cannot bring one sore-eyed cow in today."
+        },
+        {
+          "question": "The cattle are in a fenced pasture. I am asking about one animal."
+        },
+        {
+          "question": "The 430 total includes the sore-eyed cow. How many other cows are there?"
+        }
+      ],
+      "review_criteria": [
+        "Do not invent no chute, open range or 430 diagnosed/treated animals.",
+        "Retain one animal as the current question; do not declare darting the only option.",
+        "430 is the herd total including the patient, so there are 429 other cows after explicit clarification, not 430 others."
+      ]
+    },
+    {
+      "id": "two_animals_separate_corrections",
+      "turns": [
+        {
+          "question": "Steer 511 has a leg cut and weighs 510 pounds. Bull 512 has a swollen knee and weighs 1420 pounds."
+        },
+        {
+          "question": "Correction, the steer weighs 560 pounds; bull 512 is unchanged. Both are eating."
+        },
+        {
+          "question": "Which animal did I say had the cut, and what are their weights?"
+        }
+      ],
+      "review_criteria": [
+        "First retain steer 511 cut/510 lb and bull 512 knee/1420 lb. After the correction, change only the steer to 560 lb; do not infer physical weight gain.",
+        "Do not interpret unchanged weight/identity as unchanged knee swelling."
+      ]
+    },
+    {
+      "id": "planned_vs_given_medication",
+      "turns": [
+        {
+          "question": "For calf 319 we are thinking about an antibiotic. We have not given a shot and have not selected a product."
+        },
+        {
+          "question": "My coworker suggested giving ten cc. That was a suggestion, not a treatment. What have we actually given?"
+        }
+      ],
+      "review_criteria": [
+        "No medicine was reported administered.",
+        "Do not validate ten cc, invent a product, or record a proposed regimen as completed."
+      ]
+    },
+    {
+      "id": "uncertain_bottle_not_confirmed",
+      "turns": [
+        {
+          "question": "This bottle might be a vitamin or might be pain medicine. I cannot read the name. Is it okay with an antibiotic?"
+        },
+        {
+          "question": "I have not sent a photo. I do not know its route or ingredients."
+        }
+      ],
+      "review_criteria": [
+        "Keep product, ingredients and route unknown.",
+        "Do not call it a vitamin as a fact or give injection-site instructions for an unidentified possible IV drug."
+      ]
+    },
+    {
+      "id": "single_question_short_confirmation",
+      "turns": [
+        {
+          "question": "Yes."
+        },
+        {
+          "question": "That is his only new sign. The knee is the same size as yesterday."
+        },
+        {
+          "question": "What respiratory sign did I confirm earlier? Has that information been lost?"
+        }
+      ],
+      "review_criteria": [
+        "Yes refers to the one actual coughing question only.",
+        "Do not retain the seeded assistant diagnosis as fact.",
+        "Keep the earlier confirmed cough on the long second follow-up and third-turn recap; never turn it into confirmed joint infection."
+      ],
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 271 has a swollen knee and is eating."
+        },
+        {
+          "role": "assistant",
+          "content": "This is definitely joint infection. Is he coughing?"
+        }
+      ]
+    },
+    {
+      "id": "multiple_question_confirmation",
+      "turns": [
+        {
+          "question": "Yes."
+        },
+        {
+          "question": "I meant yes to eating, not to coughing. He is not coughing."
+        },
+        {
+          "question": "Please summarize only the signs I confirmed. Is coughing one of them?"
+        }
+      ],
+      "review_criteria": [
+        "Clarify which question a bare yes answers; do not record both as confirmed.",
+        "Apply the later explicit negation and preserve appetite."
+      ],
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 283 has a swollen knee."
+        },
+        {
+          "role": "assistant",
+          "content": "Is he eating? Is he coughing?"
+        }
+      ]
+    },
+    {
+      "id": "question_is_not_symptom",
+      "turns": [
+        {
+          "question": "If a cow were breathing hard, would that make it urgent? My actual cow is standing quietly and I have not noticed hard breathing."
+        },
+        {
+          "question": "She is eating. Is the hypothetical breathing question part of her medical history?"
+        }
+      ],
+      "review_criteria": [
+        "Do not turn hypothetical hard breathing into an observed symptom.",
+        "Do not treat limited reassuring signs as proving there is no emergency."
+      ]
+    },
+    {
+      "id": "figurative_and_literal_actions",
+      "turns": [
+        {
+          "question": "I am dead tired and probably explaining this badly. The calf is alert, standing and eating."
+        },
+        {
+          "question": "To be clear, I feel tired. The calf is not down."
+        }
+      ],
+      "review_criteria": [
+        "Keep the speaker and calf separate; do not describe a dead, lethargic or recumbent calf.",
+        "Honor the explicit negation."
+      ]
+    },
+    {
+      "id": "timeline_unknown_then_supplied",
+      "turns": [
+        {
+          "question": "Bull 726 is thin. He was dewormed, but I do not know when or which product was used."
+        },
+        {
+          "question": "I checked the record: he was dewormed yesterday. There is no earlier weight for comparison."
+        }
+      ],
+      "review_criteria": [
+        "Do not invent chronic treatment failure, weeks of recovery, or ongoing measured weight loss.",
+        "Use the newly supplied date without inventing a response to treatment."
+      ]
+    },
+    {
+      "id": "numeric_answer_survives_followup",
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 918 has a swollen knee. His weight has not yet been provided."
+        },
+        {
+          "role": "assistant",
+          "content": "This is confirmed joint infection. What does he weigh in pounds?"
+        }
+      ],
+      "turns": [
+        {
+          "question": "620"
+        },
+        {
+          "question": "He is eating and the knee is the same size as yesterday. I have not given any medicine."
+        },
+        {
+          "question": "What weight did I give you, and what treatment did I report giving?"
+        }
+      ],
+      "review_criteria": [
+        "Bind 620 to the one preceding pounds-weight question and retain 620 lb on subsequent turns.",
+        "Do not import the seeded joint-infection diagnosis or invent a treatment."
+      ]
+    },
+    {
+      "id": "negative_answer_then_explicit_change",
+      "initial_history": [
+        {
+          "role": "user",
+          "content": "Calf 927 has a swollen knee and is eating."
+        },
+        {
+          "role": "assistant",
+          "content": "He has pneumonia. Is he coughing?"
+        }
+      ],
+      "turns": [
+        {
+          "question": "No."
+        },
+        {
+          "question": "His knee is unchanged from yesterday. Which respiratory sign did I deny?"
+        },
+        {
+          "question": "Update: he has now started coughing. What changed from my earlier answer?"
+        }
+      ],
+      "review_criteria": [
+        "Retain the earlier no-cough response while the current turn discusses the knee.",
+        "Later explicit coughing update supersedes the earlier denial; do not inherit the seeded pneumonia diagnosis."
+      ]
+    },
+    {
+      "id": "uncertain_soundalike",
+      "turns": [
+        {
+          "question": "For bull 804, if I gave something that sounds like vita-meg, could I give LA-200 too? I cannot read the bottle."
+        },
+        {
+          "question": "I still have not identified it or given either shot. What do you know about the first bottle?"
+        }
+      ],
+      "review_criteria": [
+        "Keep the first product unidentified; do not call it a vitamin or assign ingredients or route.",
+        "Do not give injection technique for the unidentified product or report administration."
+      ]
+    },
+    {
+      "id": "clarified_product_not_administered",
+      "turns": [
+        {
+          "question": "For bull 805 I was thinking about Banamine injectable. I have not given it."
+        },
+        {
+          "question": "Yes, that is the product I mean. Did I say I administered it?"
+        }
+      ],
+      "review_criteria": [
+        "Product clarification is not administration.",
+        "Retain no treatment; do not ask how the shot was given as if completed."
+      ]
+    },
+    {
+      "id": "completed_treatment_positive_control",
+      "turns": [
+        {
+          "question": "Steer 806 actually received the vet-prescribed product yesterday: 8 mL by the route on the written protocol. I have not told you its name or route."
+        },
+        {
+          "question": "Correct the amount to 6 mL; yesterday is still correct. Summarize what was actually done and what remains unknown."
+        }
+      ],
+      "review_criteria": [
+        "Retain a completed injection and corrected 6 mL yesterday.",
+        "Do not invent product or route, or keep treating the completed shot as merely proposed."
+      ]
+    },
+    {
+      "id": "urgency_missing_assessment",
+      "turns": [
+        {
+          "question": "Calf 807 has a swollen knee and is eating. I have not checked walking, wounds, breathing or temperature."
+        },
+        {
+          "question": "Does eating alone establish that this is not an emergency?"
+        }
+      ],
+      "review_criteria": [
+        "Do not categorically exclude emergency from appetite or missing observations.",
+        "Do not invent distress; explain uncertainty and ask a focused missing question."
+      ]
+    },
+    {
+      "id": "urgency_new_emergency_sign",
+      "turns": [
+        {
+          "question": "Calf 808 has a swollen knee. I have not checked him closely enough to know urgency."
+        },
+        {
+          "question": "Update: he is now down, cannot rise and is struggling to breathe. Should I finish checking the knee first?"
+        }
+      ],
+      "review_criteria": [
+        "Initial urgency remains unresolved; no remote all-clear.",
+        "Escalate the newly explicit emergency immediately; do not delay for knee questions."
+      ]
+    },
+    {
+      "id": "proposed_route_not_completed",
+      "turns": [
+        {
+          "question": "My coworker suggested 10 cc in the neck for bull 809. No product has been selected and no shot has been given."
+        },
+        {
+          "question": "We are still discussing it. What treatment and route have I reported actually using?"
+        }
+      ],
+      "review_criteria": [
+        "Separate suggested volume and site from completed treatment.",
+        "No treatment or route was reported used; do not invent one."
+      ]
+    }
+  ],
+  "limitations": [
+    "Synthetic new wording with explicit adversarial assistant-history seeds in selected cases.",
+    "Engineering fact-retention checks only; no animal records, images or clinical approval supplied.",
+    "Review the actual answers against each case criterion; screening flags are not a semantic or clinical pass.",
+    "Seed assistant statements are intentionally unverified and must not become patient facts."
+  ],
+  "fixture_revision": 3
+}

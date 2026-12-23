@@ -285,31 +285,26 @@ class AccessTests(unittest.TestCase):
 class EndpointTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from fastapi import HTTPException, Response
-        from pydantic import BaseModel, Field
-        tree=ast.parse(Path('herdmate_vet_api.py').read_text())
-        wanted={'VetQuestion','VetAnswer','ask_vet','dcc_records_status','dcc_records_entry_health'}
-        nodes=[n for n in tree.body if isinstance(n,(ast.ClassDef,ast.AsyncFunctionDef)) and n.name in wanted]
-        for n in nodes:
-            if hasattr(n,'decorator_list'):n.decorator_list=[]
-        cls.ns={'Optional':__import__('typing').Optional,'BaseModel':BaseModel,'Field':Field,'Response':Response,
-                'Header':lambda default:default,'HTTPException':HTTPException,'datetime':datetime,'os':os,
-                'dcc_records':dcc,'http_requests':Mock(),'VET_SYSTEM_PROMPT':'system',
-                'search_memory':Mock(return_value=[]),'search_knowledge':Mock(return_value=[]),
-                'save_to_memory':Mock(),'CLAUDE_MODEL':'unchanged','claude':Mock(),
-                'AnimalLookupUnavailable':RuntimeError,'find_animal':Mock(),'format_animal_context':Mock()}
-        exec(compile(ast.Module(body=nodes,type_ignores=[]),'endpoint','exec'),cls.ns)
+        from test_ask_endpoint import api
+        cls.patches=patch.multiple(api,search_memory=Mock(return_value=[]),
+            search_knowledge=Mock(return_value=[]),save_to_memory=Mock(),find_animal=Mock())
+        cls.patches.start()
+        cls.ns=vars(api)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.patches.stop()
 
     def run_ask(self,question='What did calf 0353 receive?',**kwargs):
         from fastapi import Response
         q=self.ns['VetQuestion'](question=question,records_mode='dcc21',**kwargs)
-        self.ns['claude'].messages.create.return_value=types.SimpleNamespace(content=[types.SimpleNamespace(type='text',text='Historical entries only.')])
+        self.ns['claude'].messages.create.return_value=types.SimpleNamespace(stop_reason='tool_use',content=[types.SimpleNamespace(type='tool_use',name='submit_field_reply',input={'parts':[{'text':'Historical entries only.','source_ids':[]}]})])
         with patch.object(dcc,'read_snapshot',return_value=fixture()):
             response=Response();answer=asyncio.run(self.ns['ask_vet'](q,response,'Bearer test'))
         return answer,response
 
     def test_ambiguous_is_no_model_call(self):
-        self.ns['claude'].reset_mock();answer,response=self.run_ask(question='What did ear tag 149 receive?')
+        self.ns['claude'].messages.create.reset_mock();answer,response=self.run_ask(question='What did ear tag 149 receive?')
         self.ns['claude'].messages.create.assert_not_called()
         self.assertEqual(answer.records_status['status'],'clarification_required')
         self.assertEqual(response.headers['cache-control'],'no-store')
@@ -343,7 +338,7 @@ class EndpointTests(unittest.TestCase):
         from fastapi import Response
         for key in ['search_memory','search_knowledge','save_to_memory']:
             self.ns[key].reset_mock()
-        self.ns['claude'].reset_mock()
+        self.ns['claude'].messages.create.reset_mock()
         q=self.ns['VetQuestion'](question='What treatments and weights are recorded for calf 149?')
         answer=asyncio.run(self.ns['ask_vet'](q,Response(),None))
         self.assertEqual(answer.records_status['status'],'connection_required')
@@ -354,7 +349,7 @@ class EndpointTests(unittest.TestCase):
 
     def test_authenticated_history_question_returns_only_joined_records_without_model(self):
         from fastapi import Response
-        self.ns['claude'].reset_mock();self.ns['save_to_memory'].reset_mock();self.ns['search_knowledge'].reset_mock()
+        self.ns['claude'].messages.create.reset_mock();self.ns['save_to_memory'].reset_mock();self.ns['search_knowledge'].reset_mock()
         q=self.ns['VetQuestion'](question='What treatments and weights are recorded for calf 0353?',records_mode='dcc21',animal_lin='lin-calf')
         with patch.object(dcc,'read_snapshot',return_value=fixture()):
             answer=asyncio.run(self.ns['ask_vet'](q,Response(),'Bearer test'))
@@ -370,7 +365,7 @@ class EndpointTests(unittest.TestCase):
         before=copy.deepcopy(s)
         for question in ['0353','353','UHF 0353','What did calf 0353 receive?']:
             for key in ['search_knowledge','search_memory','save_to_memory']:self.ns[key].reset_mock()
-            self.ns['claude'].reset_mock()
+            self.ns['claude'].messages.create.reset_mock()
             q=self.ns['VetQuestion'](question=question,records_mode='dcc21',conversation_history=[{'role':'assistant','content':'Needs review. A solid weaning package. https://unrelated.invalid/pinkeye'}])
             with patch.object(dcc,'read_snapshot',return_value=s):
                 response=Response();answer=asyncio.run(self.ns['ask_vet'](q,response,'Bearer test'))
@@ -390,14 +385,14 @@ class EndpointTests(unittest.TestCase):
 
     def test_short_lookup_without_connection_cannot_fabricate_a_record(self):
         from fastapi import Response
-        self.ns['claude'].reset_mock();self.ns['search_knowledge'].reset_mock()
+        self.ns['claude'].messages.create.reset_mock();self.ns['search_knowledge'].reset_mock()
         answer=asyncio.run(self.ns['ask_vet'](self.ns['VetQuestion'](question='0353'),Response(),None))
         self.assertEqual(answer.records_status['status'],'connection_required')
         self.assertEqual(answer.sources,[])
         self.ns['claude'].messages.create.assert_not_called();self.ns['search_knowledge'].assert_not_called()
 
     def test_photo_with_number_keeps_existing_clinical_path(self):
-        self.ns['claude'].reset_mock()
+        self.ns['claude'].messages.create.reset_mock()
         answer,_=self.run_ask(question='0353',image_base64='synthetic-image')
         self.ns['claude'].messages.create.assert_called_once()
         self.assertEqual(answer.records_status['animal']['LIN'],'lin-calf')
