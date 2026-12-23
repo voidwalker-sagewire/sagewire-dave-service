@@ -114,6 +114,29 @@ class SelectionTests(unittest.TestCase):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_animal_number_and_plain_record_requests_are_record_reads(self):
+        for question in ['0353','353','0353?','#0353','calf 0353','UHF 0353',
+                         'What about calf 0353?', 'Tell me about calf 0353',
+                         'What did calf 0353 get?', 'What did calf 0353 receive?',
+                         'Show treatments for calf 0353', 'List weights for calf 0353',
+                         "What's recorded for calf 0353?"]:
+            with self.subTest(question=question):self.assertTrue(dcc.is_history_question(question))
+        for question in ['What did she get?', 'Show her history', 'Summarize the records']:
+            with self.subTest(question=question):self.assertTrue(dcc.is_history_question(question,'lin-calf'))
+
+    def test_clinical_decisions_and_images_do_not_become_plain_record_reads(self):
+        for question in ['Calf 0353 is struggling to breathe',
+                         'What treatment for calf 0353?', 'Can I give calf 0353 a shot?',
+                         'What could calf 0353 get?', 'What treatments would calf 0353 receive?',
+                         'What should calf 0353 get?', 'Is calf 0353 safe to sell?',
+                         'What treatments did calf 0353 get? She is down now.',
+                         'What weights are recorded for calf 0353? Temperature 101.1.',
+                         '0353 101.1', 'Show treatments for calf 0353 and give 20 cc']:
+            with self.subTest(question=question):self.assertFalse(dcc.is_history_question(question,'lin-calf'))
+        self.assertFalse(dcc.is_history_question('0353',has_image=True))
+        self.assertFalse(dcc.is_history_question('Show her treatments','lin-calf',has_image=True))
+        self.assertFalse(dcc.is_history_question('Show her history'))
+
     def test_records_only_question_does_not_capture_mixed_clinical_urgency(self):
         self.assertTrue(dcc.is_history_question('What treatments and weights are recorded for calf 149?'))
         self.assertFalse(dcc.is_history_question('What weights are recorded for calf 149? He is struggling to breathe.'))
@@ -293,7 +316,7 @@ class EndpointTests(unittest.TestCase):
 
     def test_private_records_enter_prompt_never_legacy_memory(self):
         self.ns['save_to_memory'].reset_mock();self.ns['search_memory'].reset_mock()
-        answer,_=self.run_ask(animal_lin='lin-calf',google_user_email='spoofed@example.com',herdmate_sheet_id='wrong-sheet')
+        answer,_=self.run_ask(question='Calf 0353 is limping today. What do you think?',animal_lin='lin-calf',google_user_email='spoofed@example.com',herdmate_sheet_id='wrong-sheet')
         prompt=self.ns['claude'].messages.create.call_args.kwargs['system']
         self.assertIn('540',prompt);self.assertIn('Needs review',prompt)
         self.assertNotIn("Other animal's product",prompt)
@@ -301,7 +324,7 @@ class EndpointTests(unittest.TestCase):
 
     def test_legacy_ask_cannot_use_configured_private_sheet(self):
         from fastapi import HTTPException, Response
-        q=self.ns['VetQuestion'](question='Look up calf 149',herdmate_sheet_id='private-current-sheet',tag_epc='149')
+        q=self.ns['VetQuestion'](question='Calf 149 is limping',herdmate_sheet_id='private-current-sheet',tag_epc='149')
         self.ns['find_animal'].reset_mock()
         with patch.object(dcc,'configured_sheet_id',return_value='private-current-sheet'):
             with self.assertRaises(HTTPException) as e:asyncio.run(self.ns['ask_vet'](q,Response(),None))
@@ -339,6 +362,45 @@ class EndpointTests(unittest.TestCase):
         self.assertIn('route: Other',answer.answer);self.assertEqual(answer.sources,[])
         self.ns['claude'].messages.create.assert_not_called();self.ns['save_to_memory'].assert_not_called()
         self.ns['search_knowledge'].assert_not_called()
+
+    def test_reported_short_lookup_returns_saved_facts_without_model_or_unrelated_sources(self):
+        from fastapi import Response
+        s=fixture()
+        s['tables']['treatments']=[dict(s['tables']['treatments'][0],TreatmentID='tx-'+str(i),Product='Example product '+str(i)) for i in range(6)]
+        before=copy.deepcopy(s)
+        for question in ['0353','353','UHF 0353','What did calf 0353 receive?']:
+            for key in ['search_knowledge','search_memory','save_to_memory']:self.ns[key].reset_mock()
+            self.ns['claude'].reset_mock()
+            q=self.ns['VetQuestion'](question=question,records_mode='dcc21',conversation_history=[{'role':'assistant','content':'Needs review. A solid weaning package. https://unrelated.invalid/pinkeye'}])
+            with patch.object(dcc,'read_snapshot',return_value=s):
+                response=Response();answer=asyncio.run(self.ns['ask_vet'](q,response,'Bearer test'))
+            self.assertEqual(answer.confidence,'record_snapshot')
+            self.assertTrue(answer.answer.startswith('DCC 2.1 — UHF 0353 • ear tag 149'))
+            self.assertIn('540 lb',answer.answer);self.assertIn('12/10/2026',answer.answer)
+            self.assertEqual(answer.records_status['counts']['treatments'],6)
+            for i in range(6):self.assertIn('Example product '+str(i),answer.answer)
+            self.assertEqual(answer.sources,[]);self.assertEqual(answer.similar_past_cases,[])
+            for unwanted in ['Needs review','solid weaning package','full weaning protocol','https://','**','9-month-old']:
+                self.assertNotIn(unwanted,answer.answer)
+            self.assertIn('Withdrawal period not set:',answer.answer)
+            self.assertEqual(response.headers['cache-control'],'no-store')
+            self.ns['claude'].messages.create.assert_not_called()
+            for key in ['search_knowledge','search_memory','save_to_memory']:self.ns[key].assert_not_called()
+        self.assertEqual(s,before)
+
+    def test_short_lookup_without_connection_cannot_fabricate_a_record(self):
+        from fastapi import Response
+        self.ns['claude'].reset_mock();self.ns['search_knowledge'].reset_mock()
+        answer=asyncio.run(self.ns['ask_vet'](self.ns['VetQuestion'](question='0353'),Response(),None))
+        self.assertEqual(answer.records_status['status'],'connection_required')
+        self.assertEqual(answer.sources,[])
+        self.ns['claude'].messages.create.assert_not_called();self.ns['search_knowledge'].assert_not_called()
+
+    def test_photo_with_number_keeps_existing_clinical_path(self):
+        self.ns['claude'].reset_mock()
+        answer,_=self.run_ask(question='0353',image_base64='synthetic-image')
+        self.ns['claude'].messages.create.assert_called_once()
+        self.assertEqual(answer.records_status['animal']['LIN'],'lin-calf')
 
     def test_entry_health_shows_build_only_not_patient_data(self):
         from fastapi import Response
