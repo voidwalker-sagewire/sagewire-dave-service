@@ -423,3 +423,12 @@ when readiness is unverified, including allocation volunteered during a
 compatibility question. It uses the existing reference-only fallback boundary
 instead of asking the generator to rephrase that plan. This bounded check still
 does not guarantee detection of every semantic equivalent.
+
+
+## Release readiness — field-evidence-17
+
+The current status, verified checks and remaining release gates are in
+[docs/DAVE-Release-Review.md](docs/DAVE-Release-Review.md).
+This candidate includes the current read-only DCC records integration and
+UHF-first plain history summaries; see [DCC_RECORDS.md](DCC_RECORDS.md).
+The frozen answer baseline remains unchanged. Clinical review has not been performed.

@@ -100,6 +100,38 @@ def swelling_trend(observations):
     return found
 
 
+def critical_sign_reports(observations):
+    """Retain narrow, explicit current reports; never treat a topic as a sign.
+
+    This is an escalation hint with its user quote, not a diagnostic classifier.
+    Unknown or unrecognized language stays in the full observation ledger.
+    """
+    state = {"breathing_distress": None, "unable_to_rise": None, "evidence": []}
+    subject = r"(?:he|she|it|(?:the\s+)?(?:bull|cow|calf|steer|heifer|animal)(?:\s+#?\d+)?)"
+    breath = r"(?:struggling to breathe|gasping for air|having severe breathing (?:difficulty|trouble))"
+    for observation in observations:
+        for clause in re.split(r"[.!?\n]|\bbut\b|,\s*(?=if\b)", observation["text"].replace("’", "'"), flags=re.I):
+            if re.search(r"\b(?:if|whether|maybe|might|could|would|not sure|don't know|do not know)\b", clause, re.I):
+                continue
+            if re.match(r"\s*(?:is|can|does|do|has|what|how|why)\b", clause, re.I):
+                continue
+            if re.search(r"\b(?:(?:Dave|the assistant|the app|you)\s+(?:said|claimed|guessed|assumed)|(?:I|we)\s+(?:did not|didn't|never)\s+(?:say|report))\b", clause, re.I):
+                continue
+            updates = {}
+            if re.search(r"\b" + subject + r"\s+(?:is not|isn't|is no longer)\s+" + breath + r"\b|\b" + subject + r"\s+(?:is\s+)?breathing normally\b", clause, re.I):
+                updates["breathing_distress"] = False
+            elif re.search(r"\b" + subject + r"(?:\s+is|'s)\s+(?:still\s+)?" + breath + r"\b", clause, re.I):
+                updates["breathing_distress"] = True
+            if re.search(r"\b" + subject + r"\s+(?:can|is able to|is not unable to)\s+(?:get up|rise|stand)\b", clause, re.I):
+                updates["unable_to_rise"] = False
+            elif re.search(r"\b" + subject + r"\s+(?:cannot|can't|is unable to)\s+(?:get up|rise|stand)\b", clause, re.I):
+                updates["unable_to_rise"] = True
+            if updates:
+                state.update(updates)
+                state["evidence"].append({"user_id": observation["id"], "quote": clause.strip(), "reports": updates})
+    return state
+
+
 def build_case_context(question, history):
     observations = user_observations(question, history)
     text = "\n".join(o["text"] for o in observations)
@@ -114,7 +146,10 @@ def build_case_context(question, history):
     tags = set(re.findall(r"\b(?:bull|cow|calf|steer|heifer|tag)\s+#?(\d{2,}(?::\d+)?)(?!\d)(?!\s*(?:lb|pounds|kg)\b)", text, re.I))
     multiple = (len({kind.lower() for kind in kinds}) > 1 or len(tags) > 1
                 or has(r"\b(?:both (?:bulls|cows|calves|animals)|another (?:bull|cow|calf|animal)|second (?:bull|cow|calf|animal))\b"))
-    emergency = {"down": None, "bloat": None, "multiple_subjects_possible": multiple, "evidence": []}
+    critical = critical_sign_reports(observations)
+    emergency = {"down": None, "bloat": None, "multiple_subjects_possible": multiple,
+                 "breathing_distress": critical["breathing_distress"], "unable_to_rise": critical["unable_to_rise"],
+                 "evidence": list(critical["evidence"])}
     for observation in observations:
         for clause in re.split(r"[.!?\n]", observation["text"].replace("’", "'")):
             if re.search(r"\b(?:if|whether|maybe|might|wonder|not sure|don't know)\b", clause, re.I):

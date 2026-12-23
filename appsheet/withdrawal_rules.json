@@ -1,0 +1,69 @@
+{
+  "restore_version": "1.000363",
+  "purpose": "Focused withdrawal input status; no table, navigation or treatment-fact changes",
+  "changes": {
+    "Medical Treatments": {
+      "Amount": {
+        "required": "FALSE"
+      },
+      "Unit": {
+        "required": "FALSE"
+      },
+      "Route": {
+        "required": "FALSE"
+      },
+      "AdministeredBy": {
+        "required": "FALSE"
+      },
+      "WithdrawalStatus": {
+        "show": "FALSE",
+        "required": "FALSE",
+        "initial": "\"\""
+      },
+      "WithdrawalBasis": {
+        "initial": "\"\""
+      },
+      "MeatHoldUntil": {
+        "formula": "IFS([WithdrawalBasis] = \"Veterinarian instructions\", [VetMeatHoldUntil], ISNOTBLANK([VetMeatHoldUntil]), [VetMeatHoldUntil], AND(ISNOTBLANK([GivenAt]), AND(ISNOTBLANK([MedicationLabel]), [MedicationLabel].[Active] = \"Y\", [Product] = [MedicationLabel].[ProductName], [Route] = [MedicationLabel].[Route], [Animal].[Species] = [MedicationLabel].[Species], ISNOTBLANK([LabelMeatDays]), [LabelMeatDays] >= 0)), DATETIME([GivenAt] + [LabelMeatDays] + 1), TRUE, \"\")",
+        "required": "FALSE"
+      },
+      "InstructionsSource": {
+        "required": "FALSE"
+      },
+      "Veterinarian": {
+        "required": "FALSE"
+      },
+      "VetInstructions": {
+        "required": "FALSE"
+      },
+      "VetMeatHoldUntil": {
+        "show": "OR([WithdrawalBasis] = \"Veterinarian instructions\", ISBLANK([WithdrawalBasis]), ISNOTBLANK([VetMeatHoldUntil]))",
+        "required": "FALSE"
+      },
+      "MedicalStatus": {
+        "formula": "IFS([RecordStatus] = \"Voided\", \"Voided\", COUNT(SELECT(Medical Treatments[TreatmentID], AND([CorrectsTreatment] = [_THISROW].[TreatmentID], [RecordStatus] = \"Recorded\"))) > 0, \"Superseded by correction\", OR([MeatHoldUntil] > NOW(), [MilkHoldUntil] > NOW()), \"Withdrawal hold active\", ISBLANK([GivenAt]), \"Treatment date missing\", ISBLANK([Product]), \"Product missing\", ISNOTBLANK([MeatHoldUntil]), \"Recorded\", [WithdrawalBasis] = \"Veterinarian instructions\", \"Withdrawal end date not set\", ISBLANK([MedicationLabel]), \"Withdrawal period not set\", [MedicationLabel].[Active] <> \"Y\", \"Withdrawal period not set\", [Product] <> [MedicationLabel].[ProductName], \"Product does not match withdrawal preset\", ISBLANK([Route]), \"Route missing for withdrawal calculation\", [Route] <> [MedicationLabel].[Route], \"Withdrawal period not set for this route\", ISBLANK([Animal].[Species]), \"Species missing for withdrawal calculation\", [Animal].[Species] <> [MedicationLabel].[Species], \"Withdrawal period not set for this species\", ISBLANK([LabelMeatDays]), \"Withdrawal period not set\", TRUE, \"Withdrawal end date not set\")"
+      },
+      "Withdrawal display": {
+        "formula": "IFS(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")), [MedicalStatus], OR([MeatHoldUntil] > NOW(), [MilkHoldUntil] > NOW()), CONCATENATE(\"Hold until \", TEXT(MAX(LIST([MeatHoldUntil], [MilkHoldUntil])), \"MMM D, YYYY HH:MM\"), IF(NOT(IN([MedicalStatus], LIST(\"Recorded\", \"Withdrawal hold active\"))), CONCATENATE(\" \u00b7 \", [MedicalStatus]), \"\")), NOT(IN([MedicalStatus], LIST(\"Recorded\", \"Withdrawal hold active\"))), [MedicalStatus], TRUE, \"Clear\")"
+      }
+    },
+    "Group Treatments": {
+      "Withdrawal status": {
+        "show": "FALSE",
+        "initial": "\"\""
+      }
+    },
+    "Ranch Tracker LIN": {
+      "Withdrawal": {
+        "formula": "IFS(COUNT(SELECT(Medical Treatments[TreatmentID], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), OR([MeatHoldUntil] > NOW(), [MilkHoldUntil] > NOW())))) > 0, CONCATENATE(\"Hold until \", TEXT(MAX(SELECT(Medical Treatments[MeatHoldUntil], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), [MeatHoldUntil] > NOW())) + SELECT(Medical Treatments[MilkHoldUntil], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), [MilkHoldUntil] > NOW()))), \"MMM D, YYYY HH:MM\"), IF(COUNT(SELECT(Medical Treatments[TreatmentID], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), NOT(IN([MedicalStatus], LIST(\"Recorded\", \"Withdrawal hold active\")))))) > 0, CONCATENATE(\" \u00b7 \", TEXT(UNIQUE(SELECT(Medical Treatments[MedicalStatus], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), NOT(IN([MedicalStatus], LIST(\"Recorded\", \"Withdrawal hold active\")))))))), \"\")), COUNT(SELECT(Medical Treatments[TreatmentID], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), NOT(IN([MedicalStatus], LIST(\"Recorded\", \"Withdrawal hold active\")))))) > 0, TEXT(UNIQUE(SELECT(Medical Treatments[MedicalStatus], AND(AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))), NOT(IN([MedicalStatus], LIST(\"Recorded\", \"Withdrawal hold active\"))))))), COUNT(SELECT(Medical Treatments[TreatmentID], AND([Animal] = [_THISROW].[LIN], NOT(IN([MedicalStatus], LIST(\"Voided\", \"Superseded by correction\")))))) = 0, \"No treatments recorded\", TRUE, \"Clear\")"
+      }
+    }
+  },
+  "saved_version": "1.000364",
+  "validation": {
+    "appsheet_expression_test": "374 saved rows; 6 matching 149 entries showed Withdrawal period not set; superseded correction retained",
+    "active_hold_precedence": "Hold branch precedes all Recorded or Clear outcomes",
+    "layout_changes": false,
+    "treatment_fact_edits": false
+  }
+}

@@ -2,7 +2,7 @@
 import json
 from dave_field_guidance import BQA, LA200, WOUND, LIMB
 
-REVIEW_DATE = '2026-12-19'
+REVIEW_DATE = '2026-12-23'
 EMERGENCY = 'https://www.merckvetmanual.com/emergency-medicine-and-critical-care/emergency-medicine-introduction/emergency-medicine-in-animals?media=full'
 
 # Short verbatim anchors plus separately identified paraphrases. These are not
@@ -58,7 +58,10 @@ def coverage_references(context):
         urls.append(LA200)
     if topics['wound']:
         urls.append(WOUND)
-    if topics['injection'] or topics['wound'] or (topics['swelling'] and topics['joint_or_limb']):
+    emergency = context['reported_emergency']
+    if (topics['injection'] or topics['wound'] or (topics['swelling'] and topics['joint_or_limb'])
+            or any(emergency.get(key) is True for key in ('breathing_distress', 'unable_to_rise'))
+            or (emergency['down'] is True and emergency['bloat'] is True)):
         urls.append(EMERGENCY)
     rows = []
     for url in urls:
@@ -83,7 +86,9 @@ def select_evidence(context, checked, retrieved):
         meta = dict(meta or {})
         meta.setdefault('representation', 'reviewed_summary_with_application_cautions')
         reviewed.append((doc, meta))
-    reviewed += coverage_references(context)
+    for row in coverage_references(context):
+        if row not in reviewed:
+            reviewed.append(row)
     allowed = {m['source'] for _, m in reviewed if 'source' in m}
     kept, excluded = [], 0
     for doc, meta in retrieved:

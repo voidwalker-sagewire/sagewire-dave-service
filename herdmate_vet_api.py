@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 HerdMate DAVE Vet AI — FastAPI Backend v4 (dynamic sheet reading)
-Uses Google Service Account for permanent server-side auth.
-No OAuth tokens. No browser dependency. Works forever.
+DCC patient records use the caller's Google authorization for read-only access.
+Legacy Scanner lookups may use a service account; the private DCC workbook is blocked
+from that path. Service availability and citations do not certify clinical accuracy.
 
 v3.1 CHANGES FROM v3:
 - find_animal() now collects ALL matches for a tag across both tabs
@@ -35,7 +36,7 @@ import requests as http_requests
 from datetime import datetime
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Response, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -44,6 +45,7 @@ from chromadb.utils import embedding_functions
 import anthropic
 from google.oauth2.service_account import Credentials
 import google.auth.transport.requests
+import dave_dcc_records as dcc_records
 from dave_conversation import (
     clean_history, knowledge_query, memory_scope, filter_memories,
     parse_grounded_answer, model_history,
@@ -55,7 +57,7 @@ from dave_medications import (
     product_information_reply, past_use_clarification,
 )
 from dave_case_context import build_case_context, case_context_instructions, response_issues, REFERENCE_ONLY_FAILURES
-from dave_field_guidance import field_references, field_information_reply, guarded_fallback
+from dave_field_guidance import field_references, field_information_reply, guarded_fallback, reported_emergency_reply
 from dave_evidence import select_evidence, reference_header, APPLICATION_RULES
 from dave_injection_boundary import injection_readiness, pending_plan_reply, BOUNDARY_RULES
 
@@ -96,7 +98,7 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5-20251001")
 # allowed by the SageWire rule; a service never depends on a product.
 RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "")  # e.g. https://rag.sagewire.dev
 SERVER_PORT = int(os.environ.get("PORT", "5005"))
-CONVERSATION_POLICY_REVISION = "field-evidence-16"
+CONVERSATION_POLICY_REVISION = "field-evidence-17"
 
 # Fail fast and loud if the key is missing. This is the single guard that
 # prevents DAVE from silently degrading into a keyless wrapper that returns
@@ -211,6 +213,8 @@ class VetQuestion(BaseModel):
     herdmate_sheet_id: Optional[str] = None
     google_user_email: Optional[str] = None
     session_id: Optional[str] = None
+    records_mode: Optional[str] = None
+    animal_lin: Optional[str] = None
 
 class VetAnswer(BaseModel):
     answer: str
@@ -219,6 +223,7 @@ class VetAnswer(BaseModel):
     confidence: str
     timestamp: str
     animal_context: Optional[dict] = None
+    records_status: Optional[dict] = None
     source_details: list = Field(default_factory=list)
     evidence_status: str = "unverified"
     history_kind: str = "unverified_conversation"
@@ -458,6 +463,14 @@ def find_animal(sheet_id: str, tag_identifier: str):
     """
     if not tag_identifier or not sheet_id:
         return None
+
+    # The private current workbook must never be read through this older,
+    # service-account-backed Scanner/Sentinel path, even from a warm cache.
+    try:
+        if sheet_id == dcc_records.configured_sheet_id():
+            raise AnimalLookupUnavailable("Use the authenticated DCC 2.1 records connection")
+    except dcc_records.RecordsError:
+        raise AnimalLookupUnavailable("The DCC source configuration needs attention") from None
 
     cache_key = f"{sheet_id}_{tag_identifier}"
     cached = get_cached_animal(cache_key)
@@ -777,20 +790,70 @@ EVIDENCE AND OUTPUT:
 
 # ── MAIN ENDPOINT ──
 @app.post("/vet/ask", response_model=VetAnswer)
-async def ask_vet(q: VetQuestion):
+async def ask_vet(q: VetQuestion, response: Response = None, authorization: Optional[str] = Header(None)):
     if not q.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
+    if response is None:
+        response = Response()
     effective_user_id = q.google_user_email or q.user_id or "default"
-    history = clean_history(q.conversation_history)
-    case_context = build_case_context(q.question, q.conversation_history)
-    case_context["injection_readiness"] = injection_readiness(case_context)
-    scope_id = memory_scope(effective_user_id, q.operation, q.herdmate_sheet_id)
 
     # Look up animal if tag provided
     animal_record = None
     animal_context = ""
-    if q.tag_epc and q.herdmate_sheet_id:
+    records_status = None
+    private_records = q.records_mode == "dcc21"
+    if q.records_mode and not private_records:
+        raise HTTPException(400, "Unknown records connection")
+    history_question = dcc_records.is_history_question(q.question, q.tag_epc or q.animal_lin, has_image=bool(q.image_base64))
+    urgent_user_report = None
+    if private_records and not history_question:
+        urgent_user_report = reported_emergency_reply(build_case_context(q.question, q.conversation_history), {})
+    if history_question and not private_records:
+        response.headers["Cache-Control"] = "no-store"
+        return VetAnswer(
+            answer="This page is not connected to DCC 2.1 records. Your question already includes an animal identifier; you do not need to repeat it. Open " + dcc_records.RECORDS_ENTRY + " and use Sign in for DCC records. No treatment or weight history was retrieved for this reply.",
+            sources=[], similar_past_cases=[], confidence="not_checked", timestamp=datetime.now().isoformat(),
+            records_status={"status":"connection_required", "entry_url":dcc_records.RECORDS_ENTRY},
+            reply_origin="records_connection", model_attempts=0)
+    if private_records:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            snapshot = dcc_records.read_snapshot(http_requests, authorization)
+            selection = dcc_records.choose(snapshot, q.question, q.tag_epc, q.animal_lin)
+            records_status = {"source": "DCC 2.1", "read_at": snapshot["read_at"], **selection}
+            if selection["status"] in ("clarification_required", "not_found") and not urgent_user_report:
+                return VetAnswer(answer=selection["message"], sources=[], similar_past_cases=[],
+                                 confidence="low", timestamp=datetime.now().isoformat(),
+                                 records_status=records_status, reply_origin="records_selection", model_attempts=0)
+            if selection["status"] in ("clarification_required", "not_found") and urgent_user_report:
+                records_status = {"status":"not_selected", "source":"DCC 2.1", "read_at":snapshot["read_at"],
+                                  "message":"Urgency guidance uses your reported signs; no animal history selected.", "choices":[]}
+            if selection["status"] == "found":
+                if q.animal_lin and q.animal_lin != selection["animal"]["LIN"]:
+                    q.conversation_history = []
+                animal_record = dcc_records.history(snapshot, selection["animal"])
+                animal_context = dcc_records.prompt_context(animal_record)
+                records_status = {"status": "found", "source": "DCC 2.1", "read_at": snapshot["read_at"],
+                                  "animal": animal_record["animal"], "counts": animal_record["counts"],
+                                  "omitted": animal_record["omitted"], "coverage": animal_record["coverage"]}
+            else:
+                animal_context = dcc_records.PATIENT_RULES + "\nNo animal selected. No patient history loaded."
+        except dcc_records.RecordsError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+        effective_user_id = "dcc21:" + snapshot["user"]["subject"]
+        if history_question and animal_record:
+            return VetAnswer(answer=dcc_records.history_answer(animal_record), sources=[], similar_past_cases=[],
+                             confidence="record_snapshot", timestamp=datetime.now().isoformat(),
+                             animal_context=animal_record, records_status=records_status,
+                             evidence_status="record_snapshot", history_kind="dcc_records", reply_origin="records", model_attempts=0)
+    if not private_records and q.herdmate_sheet_id:
+        try:
+            if q.herdmate_sheet_id == dcc_records.configured_sheet_id():
+                raise HTTPException(401, "Use the authenticated DCC 2.1 records connection.")
+        except dcc_records.RecordsError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+    if not private_records and q.tag_epc and q.herdmate_sheet_id:
         try:
             animal_record = find_animal(q.herdmate_sheet_id, q.tag_epc)
         except AnimalLookupUnavailable as e:
@@ -800,6 +863,11 @@ async def ask_vet(q: VetQuestion):
             ) from e
         if animal_record:
             animal_context = format_animal_context(animal_record)
+
+    history = clean_history(q.conversation_history)
+    case_context = build_case_context(q.question, q.conversation_history)
+    case_context["injection_readiness"] = injection_readiness(case_context)
+    scope_id = memory_scope(effective_user_id, q.operation, None if private_records else q.herdmate_sheet_id)
 
     # Product identity is exact-name lookup, independent of embedding ranking.
     # Read only user names, including corrections before the chat window, never
@@ -822,8 +890,18 @@ async def ask_vet(q: VetQuestion):
         if information_reply:
             reply_origin = "context_clarification"
     checked_references = medication_results + field_references(case_context)
+    # An explicit current critical sign outranks medication/clarification cards.
+    # Include its dedicated emergency reference before formatting this reply.
+    from dave_evidence import coverage_references, EMERGENCY
+    for row in coverage_references(case_context):
+        if row not in checked_references:
+            checked_references.append(row)
     checked_source_ids = {(meta or {}).get("source"): f"V{i}"
-                          for i, (_, meta) in enumerate(checked_references, 1)}
+                         for i, (_, meta) in enumerate(checked_references, 1)}
+    urgent_reply = reported_emergency_reply(case_context, checked_source_ids)
+    if urgent_reply:
+        information_reply = urgent_reply
+        reply_origin = "guarded_reference"
     if not information_reply:
         information_reply = field_information_reply(
             q.question, case_context, checked_source_ids, image_present=bool(q.image_base64)
@@ -834,7 +912,7 @@ async def ask_vet(q: VetQuestion):
     vet_results, evidence_selection = select_evidence(
         case_context, checked_references,
         [] if information_reply else search_knowledge(knowledge_query(q.question, history)))
-    past_cases = search_memory(q.question, scope_id, q.session_id, history)
+    past_cases = [] if private_records else search_memory(q.question, scope_id, q.session_id, history)
 
     # Build dynamic system prompt
     dynamic_system = (VET_SYSTEM_PROMPT + medication_instructions(medication_keys)
@@ -1045,19 +1123,20 @@ async def ask_vet(q: VetQuestion):
         except Exception:
             print("DAVE could not save replay evidence diagnostics", flush=True)
 
-    save_to_memory(
-        question=q.question,
-        answer=answer,
-        metadata={
-            "user_id": effective_user_id,
-            "operation": q.operation or "",
-            "pasture": q.pasture or "",
-            "tag_epc": q.tag_epc or "",
-            "weather": q.weather or "",
-            "scope_id": scope_id or "",
-            "session_id": q.session_id or ""
-        }
-    )
+    if not private_records:
+        save_to_memory(
+            question=q.question,
+            answer=answer,
+            metadata={
+                "user_id": effective_user_id,
+                "operation": q.operation or "",
+                "pasture": q.pasture or "",
+                "tag_epc": q.tag_epc or "",
+                "weather": q.weather or "",
+                "scope_id": scope_id or "",
+                "session_id": q.session_id or ""
+            }
+        )
 
     return VetAnswer(
         answer=answer,
@@ -1071,8 +1150,25 @@ async def ask_vet(q: VetQuestion):
         model_attempts=model_attempts,
         known_failure_flags=list(dict.fromkeys(known_failure_flags)),
         timestamp=datetime.now().isoformat(),
-        animal_context=animal_record
+        animal_context=animal_record, records_status=records_status
     )
+
+@app.get("/vet/records/status")
+async def dcc_records_status(response: Response, authorization: Optional[str] = Header(None)):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        snapshot = dcc_records.read_snapshot(http_requests, authorization)
+    except dcc_records.RecordsError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    return {"status": "connected", "source": "DCC 2.1", "read_at": snapshot["read_at"],
+            "email": snapshot["user"]["email"], "read_only": True,
+            "coverage": [table[0] for table in dcc_records.TABLES.values()]}
+
+@app.get("/vet/records/health")
+async def dcc_records_entry_health(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"build":"records-3", "records_entry":dcc_records.RECORDS_ENTRY,
+            "history_question_guard":True, "patient_data":False}
 
 # ── SENTINEL ANIMAL LOOKUP ──
 

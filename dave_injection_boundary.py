@@ -56,14 +56,22 @@ def pending_plan_reply(question, context):
             r'\b(?:bull|calf|cow|steer|heifer|animal|him|her|his)\b',o['text'],re.I)
             for o in context['observations']):
         return None
-    if any(context['reported_emergency'].get(key) is True for key in ('down','bloat')):
+    if any(context['reported_emergency'].get(key) is True for key in ('down','bloat','breathing_distress','unable_to_rise')):
         return None
     if re.search(r'\b(?:swoll\w*|breath\w*|bleed\w*|down|collapse\w*|reaction|overdose|gave|injected|already|together|compatible|after|cannot rise|can.t get up)\b',question,re.I):
+        return None
+    if re.search(r'\b(?:did (?:I|we)|have (?:I|we)|actually (?:used|given|administered)|reported (?:giving|using))\b',question,re.I):
         return None
     if not re.search(r'\b(?:neck|shoulder|hip|needle|straight in|injection sites?|good location|how often|how many cc|how much|reuse|20/20)\b',question,re.I):
         return None
     readiness = context.get('injection_readiness') or injection_readiness(context)
     if readiness['status'] != 'unverified':
+        if re.search(r'\b(?:how often|how many cc|how much|total|leftover|20/20|split|divide)\b',question,re.I):
+            return {'answer':
+                "You reported " + readiness['product'] + " and the " + readiness['route'] + " route. "
+                "That does not establish the dose, repeat interval, indication or suitability for this animal. "
+                "What exact regimen did the treating veterinarian prescribe? I cannot choose or allocate "
+                "a patient dose from the product and route alone.", 'source_ids':[]}
         return None
     return {'answer':
         "I haven't confirmed the exact product and intended route for this animal, so I can't allocate "

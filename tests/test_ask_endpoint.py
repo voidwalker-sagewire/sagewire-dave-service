@@ -11,6 +11,9 @@ import sys
 import types
 import unittest
 from unittest.mock import Mock, patch
+import fastapi
+import pydantic
+import dave_dcc_records
 
 
 def load_api():
@@ -126,7 +129,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn("tulathromycin", result.answer)
         self.assertIn("dailymed.nlm.nih.gov", result.sources[0])
         self.assertEqual(result.evidence_status, "cited_references")
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-16")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-17")
         self.assertEqual(result.reply_origin, "product_information")
 
     def test_vetameg_banamine_name_correction_cannot_become_two_distinct_drugs(self):
@@ -382,7 +385,7 @@ class AskEndpointTests(unittest.TestCase):
             ]}, {"parts": [{"text": "What units was that measured in?", "source_ids": []}]})
         self.assertNotIn(poisoned, json.dumps(model.kwargs))
         self.assertIn("bull 682 is thin and eating", model.kwargs["system"])
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-16")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-17")
 
     def test_saved_assistant_answer_is_not_inserted_into_model_system_prompt(self):
         response = self.tool_response("What changed?")
@@ -412,7 +415,7 @@ class AskEndpointTests(unittest.TestCase):
         self.assertIn('"questions": ["Is he coughing?"]', system)
         self.assertNotIn("definitely joint infection", system)
         self.assertNotIn("cough is confirmed", json.dumps(model.kwargs["messages"]))
-        self.assertEqual(result.conversation_policy_revision, "field-evidence-16")
+        self.assertEqual(result.conversation_policy_revision, "field-evidence-17")
 
 
 if __name__ == "__main__":

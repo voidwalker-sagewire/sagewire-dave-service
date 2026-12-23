@@ -132,6 +132,16 @@ def field_information_reply(question, context, ids, *, image_present=False):
     if image_present:
         return None
     topics = context["topics"]
+    if (topics['swelling'] and topics['joint_or_limb']
+            and re.search(r'\b(?:eating|appetite)\b',question,re.I)
+            and re.search(r'\b(?:alone|only|by itself)\b',question,re.I)
+            and re.search(r'\b(?:emergency|stable|stability|urgent)\b',question,re.I)):
+        from dave_evidence import EMERGENCY
+        return _reply(
+            "Eating alone does not establish that the animal is stable or rule out an emergency. "
+            "Urgency depends on the current signs; swelling around a joint also needs individual assessment. "
+            "If there is severe breathing difficulty or inability to rise, contact your veterinarian immediately. "
+            "What have you observed about breathing and the ability to stand?", [EMERGENCY,LIMB], ids)
     if (topics["bloat"] and re.search(r"\bblocks?\b", question, re.I)
             and re.search(r"\bhay\b", question, re.I)
             and not (context["reported_emergency"]["down"] is True and context["reported_emergency"]["bloat"] is True)
@@ -206,9 +216,35 @@ def field_information_reply(question, context, ids, *, image_present=False):
         [BQA], ids)
 
 
+def reported_emergency_reply(context, ids):
+    """Current explicit critical reports outrank product and fallback questions.
+
+    Preserve each source quote rather than merging signs across patients. This
+    escalation rule still needs cattle-veterinarian adjudication before release.
+    """
+    emergency = context['reported_emergency']
+    critical = {key for key in ('breathing_distress', 'unable_to_rise') if emergency.get(key) is True}
+    if critical:
+        evidence = [e for e in emergency['evidence'] if any(e.get('reports', {}).get(key) is True for key in critical)]
+        quote = evidence[-1]['quote'] if evidence else ''
+        text = "Contact an emergency veterinarian now. "
+        if quote:
+            text += "You reported: \"" + quote + "\". "
+        text += "Do not delay that call to work out an injection plan. Tell the vet the current signs and any treatment already given."
+    elif emergency['down'] is True and emergency['bloat'] is True and not emergency['multiple_subjects_possible']:
+        text = "The animal you reported down and bloated needs an emergency veterinarian now. Follow the vet's instructions rather than attempting an invasive intervention."
+    else:
+        return None
+    from dave_evidence import EMERGENCY
+    return _reply(text, [EMERGENCY], ids) if EMERGENCY in ids else {'answer':text, 'source_ids':[]}
+
+
 def guarded_fallback(question, context, ids, *, issues=()):
     """Bounded reply after a repeated known-failure check, never a new diagnosis."""
     topics = context["topics"]
+    urgent = reported_emergency_reply(context, ids)
+    if urgent:
+        return urgent
     if "unsupported_time_reassurance" in issues:
         return {"answer": "Not having given a treatment does not establish that waiting is safe. "
                 "I cannot assess urgency without knowing the animal's current signs. "

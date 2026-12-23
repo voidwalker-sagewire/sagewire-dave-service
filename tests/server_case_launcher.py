@@ -121,6 +121,7 @@ def launch(root, production_container, repeats):
     print("Results folder: " + str(output))
     print("When finished, share revised-results.json from that folder for answer-by-answer review.")
     print("The test publishes no ports and makes no changes to the live DAVE container.")
+    return {"container": name, "output": str(output)}
 
 
 def main():
