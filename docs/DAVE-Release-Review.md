@@ -43,7 +43,7 @@ veterinary regimen instead of authorizing one from those two facts.
 |---|---|---|
 | Frozen baseline suite | 167 tests pass | Existing software contracts only |
 | Clinical branch before this work | 187 tests pass | Existing software contracts only |
-| Combined candidate suite | 290 run; 286 pass; 4 archived-payload checks skip | Records, HTTP, provenance, route and escalation plumbing |
+| Combined candidate suite | 293 run; 289 pass; 4 archived-payload checks skip | Records, HTTP, provenance, route and escalation plumbing |
 | Fixed bad-answer probes | Frozen code blocks 1/11; candidate blocks 11/11 | Identical controlled provider stubs; NOT model accuracy |
 | New real-provider calls here | 0 | No provider credentials are available in this workspace |
 | Veterinary approval | Not performed | No clinical pass awarded |
