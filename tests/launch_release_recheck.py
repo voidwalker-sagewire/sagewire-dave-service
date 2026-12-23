@@ -1,5 +1,7 @@
 """Start only the isolated clinical release replay; no production deployment."""
 import hashlib
+import datetime
+import fcntl
 import json
 import os
 import socket
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import types
 import urllib.request
+from pathlib import Path
 
 ENVELOPE_URL='https://raw.githubusercontent.com/voidwalker-sagewire/sagewire-dave-service/f1dccef0c247fdf5adff28fa5c973b5b90b5c282/test-transfer/release-recheck.aesgcm.json'
 ENVELOPE_SHA='35158229ad04948645bf91852196a94301456b983851c228917b986633344169'
@@ -35,7 +38,9 @@ def selected_api():
     if len(rows)!=1:raise ValueError('Expected one labeled public Dave API')
     return rows[0]
 
-def main():
+ROOT=Path('/var/lib/sagewire/release-recheck')/SOURCE_REVISION
+
+def start_replay():
     require_host()
     key=os.environ.pop('DAVE_TRANSFER_KEY','')
     if not key:raise ValueError('Private replay transfer key missing')
@@ -55,8 +60,23 @@ def main():
     root=helper.unpack(result.stdout,BUNDLE_SHA)
     manifest=json.loads((root/'bundle-manifest.json').read_text())
     if manifest.get('source_revision')!=SOURCE_REVISION:raise ValueError('Replay source revision mismatch')
+    receipt={'status':'started','source_revision':SOURCE_REVISION,'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'estimated_budget_usd':15.0,'production_changed':False}
+    receipt_path=ROOT/'receipt.json';receipt_path.write_text(json.dumps(receipt,indent=2));receipt_path.chmod(0o600)
     print('Verified private bundle. Starting isolated 30-turn recheck; live Dave is unchanged.',flush=True)
-    return subprocess.run([sys.executable,str(root/'start_test.py'),'--production-container',row['Id']],check=False).returncode
+    code=subprocess.run([sys.executable,str(root/'start_test.py'),'--production-container',row['Id']],check=False).returncode
+    receipt.update(status='completed' if code==0 else 'stopped_needs_review',exit_code=code)
+    receipt_path.write_text(json.dumps(receipt,indent=2))
+    return code
+
+def main():
+    require_host();ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (ROOT/'.lock').open('w') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if (ROOT/'receipt.json').exists():
+            print('This candidate replay was already started; no second paid run launched.',flush=True)
+            print('Receipt: '+str(ROOT/'receipt.json'),flush=True)
+            return 0
+        return start_replay()
 
 if __name__=='__main__':
     try:raise SystemExit(main())
